@@ -1,4 +1,5 @@
 import 'campo_formulario.dart';
+import 'foto_evidencia.dart';
 import 'registro_request.dart';
 
 /// Etapa / tipo de tarea (para el color e ícono del chip).
@@ -154,6 +155,10 @@ class Tarea {
     this.observacion,
     this.fueraDePlazo = false,
     this.pendientesSync = 0,
+    this.fotosMinimas = 0,
+    this.fotosVisibles = 0,
+    this.fotos = const [],
+    this.fotosLocales = 0,
   });
 
   final int id;
@@ -189,6 +194,41 @@ class Tarea {
   final bool fueraDePlazo;
   final int pendientesSync;
 
+  // ------------------------------------------------------------ fotos de evidencia (v13)
+
+  /// Fotos que exige el ERP para finalizar (0 = opcionales, máximo 5).
+  final int fotosMinimas;
+
+  /// Fotos ya subidas que cuentan (no ocultas ni de un registro anulado).
+  final int fotosVisibles;
+
+  /// Fotos ya subidas al ERP (incluye las ocultas, con su motivo).
+  final List<FotoEvidencia> fotos;
+
+  /// Fotos tomadas que siguen en el celular sin subir.
+  final int fotosLocales;
+
+  static const maxFotos = 5;
+
+  int get fotosTotales => fotosVisibles + fotosLocales;
+
+  int get fotosFaltantes => (fotosMinimas - fotosTotales).clamp(0, maxFotos);
+
+  bool get pideFotos => fotosMinimas > 0;
+
+  /// Se puede tomar otra foto: la tarea no está cerrada y no llegó al máximo.
+  bool get puedeTomarFoto => estado != 'FINALIZADA' && fotosTotales < maxFotos;
+
+  /// Fotos que el docente ocultó (se muestran con su motivo).
+  List<FotoEvidencia> get fotosOcultas => fotos.where((f) => f.oculta).toList();
+
+  /// Todas las plantas (o el lote) tienen su registro, aunque falten fotos.
+  bool get plantasCompletas => registradas >= totalPlantas;
+
+  /// Ya registró todo, pero le falta la foto de evidencia para terminar.
+  bool get faltaSoloEvidencia =>
+      !tieneAnulados && estado != 'FINALIZADA' && plantasCompletas && fotosFaltantes > 0;
+
   // ------------------------------------------------------------ calculados
 
   Etapa get etapa => etapaDesdeTipo(tipoTarea);
@@ -205,7 +245,7 @@ class Tarea {
   bool get tieneAnulados => anulados.isNotEmpty;
 
   bool get realizada =>
-      !tieneAnulados && (estado == 'FINALIZADA' || registradas >= totalPlantas);
+      !tieneAnulados && (estado == 'FINALIZADA' || (plantasCompletas && fotosFaltantes == 0));
 
   bool get vencida {
     if (realizada) return false;
@@ -216,7 +256,8 @@ class Tarea {
   Situacion get situacion =>
       realizada ? Situacion.realizada : (vencida ? Situacion.vencida : Situacion.pendiente);
 
-  bool get enProgreso => requiereSeleccionPlanta && registradas > 0 && !realizada;
+  bool get enProgreso =>
+      (requiereSeleccionPlanta && registradas > 0 && !realizada) || faltaSoloEvidencia;
 
   bool get registradaLocalmente => pendientesSync > 0;
 
@@ -257,7 +298,11 @@ class Tarea {
     );
   }
 
+  /// Copia con fotos tomadas en el celular (+1 al tomar, -1 al quitar o al subir).
+  Tarea conFotosLocales(int cantidad) => _copiar(fotosLocales: cantidad < 0 ? 0 : cantidad);
+
   Tarea _copiar({
+    int? fotosLocales,
     String? estado,
     Set<int>? plantasRegistradas,
     bool? registroLote,
@@ -290,6 +335,10 @@ class Tarea {
       observacion: observacion,
       fueraDePlazo: fueraDePlazo ?? this.fueraDePlazo,
       pendientesSync: pendientesSync ?? this.pendientesSync,
+      fotosMinimas: fotosMinimas,
+      fotosVisibles: fotosVisibles,
+      fotos: fotos,
+      fotosLocales: fotosLocales ?? this.fotosLocales,
     );
   }
 
@@ -322,6 +371,10 @@ class Tarea {
     });
 
     final inicio = _fecha(json['fecha_inicio']);
+    final fotos = ((json['fotos'] as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(FotoEvidencia.fromJson)
+        .toList();
     return Tarea(
       id: (json['id'] as num).toInt(),
       estado: (json['estado'] ?? 'PENDIENTE').toString(),
@@ -350,6 +403,11 @@ class Tarea {
       horaFin: json['hora_fin'] as String?,
       color: json['color'] as String?,
       observacion: json['observacion'] as String?,
+      // v13 (si el ERP aún no lo tiene, llegan vacíos: las fotos no se piden)
+      fotosMinimas: (json['fotos_minimas'] as num?)?.toInt() ?? 0,
+      fotosVisibles: (json['fotos_visibles'] as num?)?.toInt() ??
+          fotos.where((f) => !f.oculta).length,
+      fotos: fotos,
     );
   }
 

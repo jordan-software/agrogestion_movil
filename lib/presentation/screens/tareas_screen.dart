@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/network/api_client.dart';
@@ -8,6 +9,7 @@ import '../../core/theme/app_colors.dart';
 import '../../data/models/tarea.dart';
 import '../../data/models/usuario.dart';
 import '../../data/services/auth_service.dart';
+import '../../data/services/evidencias_service.dart';
 import '../../data/services/registros_service.dart';
 import '../../data/services/sincronizacion_service.dart';
 import '../../data/services/tareas_service.dart';
@@ -33,6 +35,7 @@ class TareasScreen extends StatefulWidget {
 class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver {
   final _tareasService = TareasService();
   final _auth = AuthService();
+  final _evidencias = EvidenciasService();
   final _sync = SincronizacionService.instancia;
   StreamSubscription<int>? _escuchaSync;
 
@@ -112,14 +115,19 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
   Future<void> _cerrarSesion() async {
     final db = AppDatabase.instancia;
     final pendientes = await db.registrosPendientesDao.listar(estado: 'PENDIENTE');
+    final fotos = (await db.fotosPendientesDao.listar()).where((f) => f.estado == 'PENDIENTE').length;
 
-    if (pendientes.isNotEmpty && mounted) {
+    if ((pendientes.isNotEmpty || fotos > 0) && mounted) {
+      final partes = [
+        if (pendientes.isNotEmpty) '${pendientes.length} registro(s)',
+        if (fotos > 0) '$fotos foto(s) de evidencia',
+      ].join(' y ');
       final salir = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Tienes registros sin enviar'),
+          title: const Text('Tienes datos sin enviar'),
           content: Text(
-            'Hay ${pendientes.length} registro(s) guardados en el celular que aún no '
+            'Hay $partes guardados en el celular que aún no '
             'llegan a la nube. Conéctate a internet antes de salir para no perderlos.',
           ),
           actions: [
@@ -159,6 +167,12 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
     // Sin conexión, el atraso se calcula aquí (el servidor lo confirma después)
     final fueraDePlazo = resultado.fueraDePlazo || (resultado.guardadoLocal && tarea.vencida);
 
+    // Fotos tomadas en el formulario que siguen en el celular (v13)
+    final fotosLocales = (await AppDatabase.instancia.fotosPendientesDao.listar())
+        .where((f) => f.tareaId == tarea.id && f.estado == 'PENDIENTE')
+        .length;
+    if (!mounted) return;
+
     // 1. Actualiza la lista AL INSTANTE (si quedó completa, sale de esta pantalla)
     late Tarea actualizada;
     setState(() {
@@ -170,7 +184,7 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
           local: resultado.guardadoLocal,
           plantaId: resultado.registro.plantaId,
           insumosUsados: resultado.registro.insumos,
-        );
+        ).conFotosLocales(fotosLocales);
         return actualizada;
       }).toList();
     });
@@ -179,7 +193,7 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(_mensajeGuardado(resultado, fueraDePlazo, actualizada.realizada)),
+          content: Text(_mensajeGuardado(resultado, fueraDePlazo, actualizada)),
           behavior: SnackBarBehavior.floating,
           backgroundColor: resultado.guardadoLocal
               ? AppColors.primaryDark
@@ -191,7 +205,14 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
     _cargar(silencioso: true);
   }
 
-  String _mensajeGuardado(ResultadoRegistro r, bool fueraDePlazo, bool completada) {
+  String _mensajeGuardado(ResultadoRegistro r, bool fueraDePlazo, Tarea tarea) {
+    final completada = tarea.realizada;
+    // v13: registró todo, pero falta la foto de evidencia para completar la tarea
+    if (tarea.faltaSoloEvidencia || r.fotosFaltantes > 0) {
+      return r.guardadoLocal
+          ? 'Sin conexión: registro guardado en el celular. Toma la foto de evidencia para completar la tarea.'
+          : 'Registro guardado. Toma la foto de evidencia para completar la tarea.';
+    }
     if (r.guardadoLocal) {
       return completada
           ? 'Sin conexión: tarea guardada en el celular. La verás en Historial y se enviará automáticamente.'
@@ -200,6 +221,56 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
     if (completada && fueraDePlazo) return 'Tarea completada con atraso. La verás en Historial.';
     if (completada) return '¡Tarea completada! La verás en Historial.';
     return 'Registro guardado. Continúa con las demás plantas.';
+  }
+
+  // ----------------------------------------------------------- fotos de evidencia (v13)
+
+  /// Abre la cámara, comprime la foto y la deja en la cola; si hay señal, se sube al instante.
+  Future<void> _tomarFoto(Tarea tarea) async {
+    final String? uuid;
+    try {
+      uuid = await _evidencias.tomar(tareaId: tarea.id);
+    } on PlatformException catch (e) {
+      _avisar(e.code == 'camera_access_denied'
+          ? 'Sin permiso para usar la cámara. Actívalo en los ajustes del celular.'
+          : 'No se pudo abrir la cámara.');
+      return;
+    } on ApiException catch (e) {
+      _avisar(e.mensaje);
+      return;
+    }
+    if (uuid == null || !mounted) return; // canceló
+
+    late Tarea actualizada;
+    setState(() {
+      _tareas = _tareas?.map((t) {
+        if (t.id != tarea.id) return t;
+        actualizada = t.conFotosLocales(t.fotosLocales + 1);
+        return actualizada;
+      }).toList();
+    });
+
+    _avisar(
+      actualizada.realizada
+          ? '¡Foto guardada! Tarea completada. Se enviará automáticamente.'
+          : 'Foto guardada. Se enviará automáticamente.',
+      color: AppColors.primary,
+    );
+
+    // Sube la foto (y finaliza la tarea si ya está todo) y luego recarga
+    await _sync.sincronizar();
+    _cargar(silencioso: true);
+  }
+
+  void _avisar(String texto, {Color? color}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(texto),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: color,
+      ));
   }
 
   // ----------------------------------------------------------- filtros y orden
@@ -331,6 +402,7 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
               key: ValueKey(tarea.id),
               tarea: tarea,
               onRealizar: () => _realizar(tarea),
+              onTomarFoto: () => _tomarFoto(tarea),
             ),
             const SizedBox(height: 12),
           ],

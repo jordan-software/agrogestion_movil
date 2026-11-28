@@ -12,12 +12,14 @@ class ResultadoRegistro {
     required this.fueraDePlazo,
     required this.registro,
     this.guardadoLocal = false,
+    this.fotosFaltantes = 0,
   });
 
   final bool finalizada; // la tarea quedó FINALIZADA
   final bool fueraDePlazo; // se registró después de la fecha límite
   final RegistroRequest registro; // lo que se envió (planta, insumos...)
   final bool guardadoLocal; // sin conexión: quedó en el celular
+  final int fotosFaltantes; // v13: el ERP no finalizó porque faltan fotos de evidencia
 }
 
 class RegistrosService {
@@ -50,6 +52,7 @@ class RegistrosService {
       finalizada: datos['estadoTarea'] == 'FINALIZADA',
       fueraDePlazo: datos['fueraDePlazo'] == true,
       registro: registro,
+      fotosFaltantes: (datos['fotosFaltantes'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -1,26 +1,41 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/database/app_database.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/models/campo_formulario.dart';
+import '../../data/models/foto_evidencia.dart';
+import '../../data/models/registro_historial.dart';
 import '../../data/models/registro_request.dart';
 import '../../data/models/tarea.dart';
+import '../../data/services/evidencias_service.dart';
 import '../../data/services/registros_service.dart';
+import '../../data/services/sincronizacion_service.dart';
 import 'campo_texto.dart';
 import 'etapa_chip.dart';
+import 'evidencia_tarea.dart';
 
 /// Formulario (modal inferior) para registrar el resultado de una tarea.
 /// Los campos vienen del ERP (tipos_tarea_campos) dentro de cada tarea.
 /// Devuelve un [ResultadoRegistro] si se guardó, o `null` si se canceló.
 class RegistroFormSheet extends StatefulWidget {
-  const RegistroFormSheet({super.key, required this.tarea});
+  const RegistroFormSheet({super.key, required this.tarea, this.edicion});
 
   final Tarea tarea;
 
-  static Future<ResultadoRegistro?> mostrar(BuildContext context, Tarea tarea) {
+  /// Registro ya enviado que se va a editar (null = registro nuevo).
+  final RegistroHistorial? edicion;
+
+  static Future<ResultadoRegistro?> mostrar(
+    BuildContext context,
+    Tarea tarea, {
+    RegistroHistorial? edicion,
+  }) {
     return showModalBottomSheet<ResultadoRegistro>(
       context: context,
       isScrollControlled: true,
@@ -31,7 +46,7 @@ class RegistroFormSheet extends StatefulWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => RegistroFormSheet(tarea: tarea),
+      builder: (_) => RegistroFormSheet(tarea: tarea, edicion: edicion),
     );
   }
 
@@ -63,12 +78,31 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
   /// Cantidad usada AHORA de cada insumo (clave = insumo_id).
   final Map<int, TextEditingController> _insumos = {};
 
+  // ---- fotos de evidencia (v13): son de la TAREA, se toman aquí mismo
+  final _evidencias = EvidenciasService();
+
+  /// Fotos tomadas en este formulario (si cancela, se borran).
+  final Set<String> _fotosSesion = {};
+
+  /// Fotos ya subidas que siguen en pantalla (al editar se pueden borrar).
+  late List<FotoEvidencia> _subidas = _tarea.fotos.where((f) => !f.oculta).toList();
+
+  /// Al editar: cómo estaba el formulario al abrirlo (para saber si hubo cambios).
+  String? _inicial;
+  bool _borroFotos = false;
+
+  /// Fotos de esta tarea que siguen en el celular (borradores de este formulario + en cola).
+  int _fotosEnCola = 0;
+  StreamSubscription<List<FotoPendienteFila>>? _escuchaFotos;
+
   int? _plantaId;
   bool _errorPlanta = false;
   bool _guardando = false;
   String? _error;
 
   Tarea get _tarea => widget.tarea;
+  RegistroHistorial? get _edicion => widget.edicion;
+  bool get _editando => _edicion != null;
 
   @override
   void initState() {
@@ -88,6 +122,14 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
     for (final insumo in _tarea.insumos) {
       _insumos[insumo.insumoId] = TextEditingController();
     }
+    if (_editando) _prellenar(_edicion!);
+
+    _escuchaFotos = AppDatabase.instancia.fotosPendientesDao
+        .vigilarDeTarea(_tarea.id)
+        .listen((fotos) {
+      if (!mounted) return;
+      setState(() => _fotosEnCola = fotos.where((f) => f.estado != 'ERROR').length);
+    });
 
     if (_tarea.plantas.length == 1) {
       // Una sola planta: queda elegida
@@ -99,6 +141,36 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
     }
   }
 
+  /// Edición: llena el formulario con lo que el estudiante ya había enviado.
+  void _prellenar(RegistroHistorial r) {
+    final porClave = {for (final d in r.datos) if (d.clave != null) d.clave!: d.crudo ?? d.valor};
+    for (final campo in _tarea.formulario) {
+      final crudo = porClave[campo.campo];
+      if (crudo == null || crudo.isEmpty) continue;
+      switch (campo.tipo) {
+        case TipoCampo.opciones:
+          if (campo.opciones.any((o) => o.valor == crudo)) _opciones[campo.campo] = crudo;
+          break;
+        case TipoCampo.fecha:
+          _fechas[campo.campo] = DateTime.tryParse(crudo);
+          break;
+        case TipoCampo.decimal:
+          final n = double.tryParse(crudo);
+          _controles[campo.campo]!.text =
+              n == null ? crudo : _numero.format(n).replaceAll('.', ''); // 12,5
+          break;
+        default:
+          _controles[campo.campo]!.text = crudo;
+      }
+    }
+    _observaciones.text = porClave['observaciones'] ?? '';
+    _plantaId = r.plantaId;
+    _inicial = _huella();
+  }
+
+  /// Resumen del formulario para comparar si cambió algo.
+  String _huella() => _valores().entries.map((e) => '${e.key}=${e.value}').join('|');
+
   @override
   void dispose() {
     for (final c in _controles.values) {
@@ -108,6 +180,7 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
       c.dispose();
     }
     _observaciones.dispose();
+    _escuchaFotos?.cancel();
     super.dispose();
   }
 
@@ -121,13 +194,24 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
 
   double _redondear(double valor) => (valor * 100).round() / 100;
 
-  bool get _hayCambios =>
-      _controles.values.any((c) => c.text.trim().isNotEmpty) ||
+  bool get _hayCambios => _editando
+      ? _huella() != _inicial || _fotosSesion.isNotEmpty || _borroFotos
+      : _controles.values.any((c) => c.text.trim().isNotEmpty) ||
       _opciones.values.any((v) => v != null) ||
       _fechas.values.any((v) => v != null) ||
       _insumos.values.any((c) => c.text.trim().isNotEmpty) ||
       _observaciones.text.trim().isNotEmpty ||
+      _fotosSesion.isNotEmpty ||
       (_tarea.plantas.length > 1 && _plantaId != null);
+
+  /// Fotos que ya cuentan: subidas al ERP + las que esperan en el celular.
+  int get _fotosTotales => _subidas.length + _fotosEnCola;
+
+  /// Este registro deja la tarea completa (última planta, tarea de todo el lote, o una edición).
+  bool get _completaLaTarea =>
+      _editando ||
+      !_tarea.requiereSeleccionPlanta ||
+      _tarea.totalPlantas - _tarea.registradas <= 1;
 
   /// { columna: valor } solo con lo que el estudiante llenó.
   Map<String, Object> _valores() {
@@ -164,6 +248,7 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
   /// Insumos con el ACUMULADO de la tarea: lo ya reportado + lo de ahora.
   List<InsumoUsado> _insumosUsados() {
     final lista = <InsumoUsado>[];
+    if (_editando) return lista; // al editar no se tocan los insumos ya reportados
     for (final insumo in _tarea.insumos) {
       final ahora = _leerNumero(_insumos[insumo.insumoId]!.text, entero: false);
       if (ahora == null || ahora <= 0) continue;
@@ -186,7 +271,11 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('¿Descartar registro?'),
-        content: const Text('Los datos que ingresaste no se guardarán.'),
+        content: Text(
+          _fotosSesion.isEmpty
+              ? 'Los datos que ingresaste no se guardarán.'
+              : 'Los datos y las fotos que tomaste no se guardarán.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -200,30 +289,125 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
         ],
       ),
     );
-    if (descartar == true && mounted) Navigator.of(context).pop();
+    if (descartar != true) return;
+    for (final uuid in _fotosSesion) {
+      await _evidencias.quitar(uuid);
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  // ------------------------------------------------------------ fotos de evidencia
+
+  Future<void> _tomarFoto() async {
+    try {
+      // Borrador: no se sube hasta que se guarde el registro
+      final uuid = await _evidencias.tomar(tareaId: _tarea.id, borrador: true);
+      if (uuid != null && mounted) setState(() => _fotosSesion.add(uuid));
+    } on PlatformException catch (e) {
+      if (mounted) {
+        setState(() => _error = e.code == 'camera_access_denied'
+            ? 'Sin permiso para usar la cámara. Actívalo en los ajustes del celular.'
+            : 'No se pudo abrir la cámara.');
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.mensaje);
+    }
+  }
+
+  /// Edición: borra una foto ya subida (el ERP no deja si la tarea está finalizada).
+  Future<void> _borrarSubida(FotoEvidencia foto) async {
+    final borrar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Borrar esta foto?'),
+        content: const Text('Ya está en la nube. Se borrará para el docente también.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Borrar'),
+          ),
+        ],
+      ),
+    );
+    if (borrar != true) return;
+    try {
+      await _evidencias.borrarSubida(foto.id);
+      if (!mounted) return;
+      setState(() {
+        _subidas = _subidas.where((f) => f.id != foto.id).toList();
+        _borroFotos = true;
+        _error = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.sinConexion
+          ? 'Para borrar una foto ya enviada necesitas conexión a internet.'
+          : e.statusCode == 409
+              ? 'La tarea ya está finalizada: esta foto ya no se puede borrar. '
+                  'Puedes agregar otra; si está mal, pídele al docente que la oculte.'
+              : e.mensaje);
+    }
+  }
+
+  Future<void> _quitarFoto(String uuid) async {
+    final quitar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Quitar esta foto?'),
+        content: const Text('Todavía no se envió. Se borrará del celular.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Quitar'),
+          ),
+        ],
+      ),
+    );
+    if (quitar != true) return;
+    await _evidencias.quitar(uuid);
+    if (mounted) setState(() => _fotosSesion.remove(uuid));
   }
 
   Future<void> _guardar() async {
     FocusScope.of(context).unfocus();
     setState(() {
       _error = null;
-      _errorPlanta = _tarea.requiereSeleccionPlanta && _plantaId == null;
+      _errorPlanta = !_editando && _tarea.requiereSeleccionPlanta && _plantaId == null;
     });
 
     final valido = _formKey.currentState!.validate();
     if (!valido || _errorPlanta) return;
 
+    // v13: con este registro la tarea queda completa → debe tener sus fotos de evidencia
+    final faltan = _tarea.fotosMinimas - _fotosTotales;
+    if (_completaLaTarea && faltan > 0) {
+      setState(() => _error = 'Toma ${faltan == 1 ? 'la foto' : '$faltan fotos'} de evidencia para '
+          'completar la tarea (Fotos: $_fotosTotales de ${_tarea.fotosMinimas}).');
+      return;
+    }
+
     final registro = RegistroRequest(
       uuid: _uuid,
       tareaId: _tarea.id,
       plantaId: _tarea.requiereSeleccionPlanta ? _plantaId : null, // sin planta = todo el lote
-      fechaRealizacion: DateTime.now(), // hora real, no editable
+      // hora real, no editable (al editar se conserva el día en que se hizo)
+      fechaRealizacion: _edicion?.fechaRealizacion ?? DateTime.now(),
       valores: _valores(),
       insumos: _insumosUsados(),
     );
 
     setState(() => _guardando = true);
     try {
+      // Las fotos del formulario pasan a la cola y suben ANTES que el registro: así, con la
+      // última planta, el ERP ya las tiene y la tarea se finaliza al momento (sin señal, quedan en cola).
+      await _evidencias.confirmar(_fotosSesion);
+      _fotosSesion.clear(); // ya no son borradores: si algo falla, no se borran al cancelar
+      if (_fotosEnCola > 0) await SincronizacionService.instancia.sincronizar();
+
       final resultado = await _registrosService.crear(registro);
       if (mounted) Navigator.of(context).pop(resultado);
     } on ApiException catch (e) {
@@ -237,7 +421,7 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
 
   String? _validarNumero(CampoFormulario campo, String? texto) {
     final vacio = texto == null || texto.trim().isEmpty;
-    if (vacio) return campo.obligatorio ? 'Campo obligatorio' : null;
+    if (vacio) return 'Campo obligatorio';
     final n = _leerNumero(texto, entero: campo.tipo == TipoCampo.entero);
     if (n == null) return 'Número no válido';
     if (n < 0) return 'No puede ser negativo';
@@ -251,51 +435,67 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
     final alto = MediaQuery.sizeOf(context).height;
     final teclado = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: teclado),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: alto * 0.92),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _encabezado(),
-            const Divider(height: 1, color: AppColors.borde),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const TituloSeccion('Ubicación'),
-                      _ubicacion(),
-                      const SizedBox(height: 12),
-                      _fechaAutomatica(),
-                      if (_tarea.vencida) ...[
+    // Botón «atrás» del celular: mismo aviso que «Cancelar» (si hay datos, pregunta)
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_guardando) _cancelar();
+      },
+      child: Padding(
+        padding: EdgeInsets.only(bottom: teclado),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: alto * 0.92),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _encabezado(),
+              const Divider(height: 1, color: AppColors.borde),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const TituloSeccion('Ubicación'),
+                        _ubicacion(),
                         const SizedBox(height: 12),
-                        _avisoVencida(),
-                      ],
-                      const TituloSeccion('Datos de la actividad'),
-                      for (final campo in _tarea.formulario) ...[
-                        _construirCampo(campo),
-                        const SizedBox(height: 14),
-                      ],
-                      _campoObservaciones(),
-                      if (_tarea.insumos.isNotEmpty) ...[
-                        const TituloSeccion('Insumos usados'),
-                        for (final insumo in _tarea.insumos) ...[
-                          _campoInsumo(insumo),
+                        _fechaAutomatica(),
+                        if (_tarea.vencida) ...[
                           const SizedBox(height: 12),
+                          _avisoVencida(),
                         ],
+                        const TituloSeccion('Datos de la actividad'),
+                        for (final campo in _tarea.formulario) ...[
+                          _construirCampo(campo),
+                          const SizedBox(height: 14),
+                        ],
+                        _campoObservaciones(),
+                        if (_tarea.insumos.isNotEmpty && !_editando) ...[
+                          const TituloSeccion('Insumos usados'),
+                          for (final insumo in _tarea.insumos) ...[
+                            _campoInsumo(insumo),
+                            const SizedBox(height: 12),
+                          ],
+                        ],
+                        // v13: fotos de evidencia de la tarea (el recuadro trae su título y «Fotos: N de M»)
+                        const SizedBox(height: 20),
+                        EvidenciaTarea(
+                          tarea: _tarea,
+                          onTomarFoto: _tomarFoto,
+                          onQuitarFoto: _quitarFoto,
+                          subidas: _subidas,
+                          onBorrarSubida: _editando ? _borrarSubida : null,
+                        ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            _barraBotones(),
-          ],
+              _barraBotones(),
+            ],
+          ),
         ),
       ),
     );
@@ -333,7 +533,9 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
           ),
           const SizedBox(height: 10),
           Text(
-            _tarea.tieneAnulados ? 'Corregir registro' : 'Registrar actividad',
+            _editando
+                ? 'Editar registro'
+                : (_tarea.tieneAnulados ? 'Corregir registro' : 'Registrar actividad'),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 2),
@@ -410,6 +612,13 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
 
   /// Todo el lote, una planta fija, o selector de plantas.
   Widget _ubicacion() {
+    if (_editando) {
+      // Al editar no se cambia la planta: se corrigen los datos de ese registro
+      final planta = _edicion!.plantaCodigo;
+      return planta == null
+          ? _cajaUbicacion(Icons.grid_view_rounded, 'Todo el lote · ${_tarea.loteNombre}')
+          : _cajaUbicacion(Icons.park_outlined, 'Planta $planta · ${_tarea.loteNombre}');
+    }
     if (!_tarea.requiereSeleccionPlanta) {
       return _cajaUbicacion(Icons.grid_view_rounded, 'Todo el lote · ${_tarea.loteNombre}');
     }
@@ -492,7 +701,8 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
 
   /// Fecha de hoy, solo informativa (no se puede cambiar).
   Widget _fechaAutomatica() {
-    final hoy = DateFormat("EEEE d 'de' MMMM, yyyy", 'es').format(DateTime.now());
+    final hoy = DateFormat("EEEE d 'de' MMMM, yyyy", 'es')
+        .format(_edicion?.fechaRealizacion ?? DateTime.now());
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -553,7 +763,8 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
 
   /// Dibuja un campo según su tipo.
   Widget _construirCampo(CampoFormulario campo) {
-    final etiqueta = campo.obligatorio ? '${campo.etiqueta} *' : campo.etiqueta;
+    // Todos los datos de la actividad son obligatorios (solo Observaciones es opcional)
+    final etiqueta = '${campo.etiqueta} *';
 
     switch (campo.tipo) {
       case TipoCampo.entero:
@@ -582,13 +793,13 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
           textCapitalization: TextCapitalization.sentences,
           decoration: decoracionCampo(etiqueta: etiqueta, icono: Icons.edit_outlined),
           validator: (v) =>
-              campo.obligatorio && (v == null || v.trim().isEmpty) ? 'Campo obligatorio' : null,
+              v == null || v.trim().isEmpty ? 'Campo obligatorio' : null,
         );
 
       case TipoCampo.fecha:
         return FormField<DateTime>(
           validator: (_) =>
-              campo.obligatorio && _fechas[campo.campo] == null ? 'Elige una fecha' : null,
+              _fechas[campo.campo] == null ? 'Elige una fecha' : null,
           builder: (estado) {
             final fecha = _fechas[campo.campo];
             return InkWell(
@@ -620,7 +831,7 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
 
       case TipoCampo.opciones:
         return FormField<String>(
-          validator: (v) => campo.obligatorio && v == null ? 'Selecciona una opción' : null,
+          validator: (v) => v == null ? 'Selecciona una opción' : null,
           builder: (estado) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

@@ -4,7 +4,8 @@ class ApiConfig {
 
   /// Dirección de la PC donde corren los backends:
   ///  - Emulador Android:               10.0.2.2
-  ///  - Teléfono físico (misma WiFi):   IP de la PC (ipconfig)
+  ///  - Teléfono físico (misma WiFi):   IP de la PC (ipconfig) 
+  /// static const String host = '192.168.100.99';
   static const String host = '192.168.100.99';
 
   /// backend-login (Freddy): login, refresh, logout.
@@ -12,6 +13,9 @@ class ApiConfig {
 
   /// ERP agronómico (García): tareas, insumos y estado de las tareas.
   static const String erpUrl = 'http://$host:3006/agronomia';
+
+  /// Raíz del ERP: las URLs de las fotos ya vienen con /agronomia/...
+  static const String erpRaiz = 'http://$host:3006';
 
   /// backend-produccion (Jordan): registros e historial.
   static const String produccionUrl = 'http://$host:3008';
@@ -23,11 +27,16 @@ class ApiConfig {
 
   // ERP agronómico
   static const String misTareas = '/mis-tareas';
+  static const String evidencias = '/evidencias'; // fotos de evidencia (v13)
 
   // backend-produccion
   static const String registros = '/movil/registros';
   static const String historial = '/movil/registros/historial';
+  static String finalizarTarea(int tareaId) => '/movil/tareas/$tareaId/finalizar';
 
   /// Tiempo máximo de espera de cada petición.
   static const Duration timeout = Duration(seconds: 15);
+
+  /// Subir una foto con mala señal tarda más.
+  static const Duration timeoutSubida = Duration(seconds: 60);
 }

@@ -896,15 +896,863 @@ class CacheDatosCompanion extends UpdateCompanion<CacheFila> {
   }
 }
 
+class $FotosPendientesTable extends FotosPendientes
+    with TableInfo<$FotosPendientesTable, FotoPendienteFila> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FotosPendientesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _uuidMeta = const VerificationMeta('uuid');
+  @override
+  late final GeneratedColumn<String> uuid = GeneratedColumn<String>(
+    'uuid',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tareaIdMeta = const VerificationMeta(
+    'tareaId',
+  );
+  @override
+  late final GeneratedColumn<int> tareaId = GeneratedColumn<int>(
+    'tarea_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _registroUuidMeta = const VerificationMeta(
+    'registroUuid',
+  );
+  @override
+  late final GeneratedColumn<String> registroUuid = GeneratedColumn<String>(
+    'registro_uuid',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rutaMeta = const VerificationMeta('ruta');
+  @override
+  late final GeneratedColumn<String> ruta = GeneratedColumn<String>(
+    'ruta',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tomadaEnMeta = const VerificationMeta(
+    'tomadaEn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> tomadaEn = GeneratedColumn<DateTime>(
+    'tomada_en',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _estadoMeta = const VerificationMeta('estado');
+  @override
+  late final GeneratedColumn<String> estado = GeneratedColumn<String>(
+    'estado',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('PENDIENTE'),
+  );
+  static const VerificationMeta _intentosMeta = const VerificationMeta(
+    'intentos',
+  );
+  @override
+  late final GeneratedColumn<int> intentos = GeneratedColumn<int>(
+    'intentos',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _ultimoErrorMeta = const VerificationMeta(
+    'ultimoError',
+  );
+  @override
+  late final GeneratedColumn<String> ultimoError = GeneratedColumn<String>(
+    'ultimo_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _proximoIntentoMeta = const VerificationMeta(
+    'proximoIntento',
+  );
+  @override
+  late final GeneratedColumn<DateTime> proximoIntento =
+      GeneratedColumn<DateTime>(
+        'proximo_intento',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _creadoEnMeta = const VerificationMeta(
+    'creadoEn',
+  );
+  @override
+  late final GeneratedColumn<DateTime> creadoEn = GeneratedColumn<DateTime>(
+    'creado_en',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    uuid,
+    tareaId,
+    registroUuid,
+    ruta,
+    tomadaEn,
+    estado,
+    intentos,
+    ultimoError,
+    proximoIntento,
+    creadoEn,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'fotos_pendientes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FotoPendienteFila> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('uuid')) {
+      context.handle(
+        _uuidMeta,
+        uuid.isAcceptableOrUnknown(data['uuid']!, _uuidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uuidMeta);
+    }
+    if (data.containsKey('tarea_id')) {
+      context.handle(
+        _tareaIdMeta,
+        tareaId.isAcceptableOrUnknown(data['tarea_id']!, _tareaIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tareaIdMeta);
+    }
+    if (data.containsKey('registro_uuid')) {
+      context.handle(
+        _registroUuidMeta,
+        registroUuid.isAcceptableOrUnknown(
+          data['registro_uuid']!,
+          _registroUuidMeta,
+        ),
+      );
+    }
+    if (data.containsKey('ruta')) {
+      context.handle(
+        _rutaMeta,
+        ruta.isAcceptableOrUnknown(data['ruta']!, _rutaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rutaMeta);
+    }
+    if (data.containsKey('tomada_en')) {
+      context.handle(
+        _tomadaEnMeta,
+        tomadaEn.isAcceptableOrUnknown(data['tomada_en']!, _tomadaEnMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tomadaEnMeta);
+    }
+    if (data.containsKey('estado')) {
+      context.handle(
+        _estadoMeta,
+        estado.isAcceptableOrUnknown(data['estado']!, _estadoMeta),
+      );
+    }
+    if (data.containsKey('intentos')) {
+      context.handle(
+        _intentosMeta,
+        intentos.isAcceptableOrUnknown(data['intentos']!, _intentosMeta),
+      );
+    }
+    if (data.containsKey('ultimo_error')) {
+      context.handle(
+        _ultimoErrorMeta,
+        ultimoError.isAcceptableOrUnknown(
+          data['ultimo_error']!,
+          _ultimoErrorMeta,
+        ),
+      );
+    }
+    if (data.containsKey('proximo_intento')) {
+      context.handle(
+        _proximoIntentoMeta,
+        proximoIntento.isAcceptableOrUnknown(
+          data['proximo_intento']!,
+          _proximoIntentoMeta,
+        ),
+      );
+    }
+    if (data.containsKey('creado_en')) {
+      context.handle(
+        _creadoEnMeta,
+        creadoEn.isAcceptableOrUnknown(data['creado_en']!, _creadoEnMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {uuid};
+  @override
+  FotoPendienteFila map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FotoPendienteFila(
+      uuid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}uuid'],
+      )!,
+      tareaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tarea_id'],
+      )!,
+      registroUuid: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}registro_uuid'],
+      ),
+      ruta: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}ruta'],
+      )!,
+      tomadaEn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}tomada_en'],
+      )!,
+      estado: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}estado'],
+      )!,
+      intentos: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}intentos'],
+      )!,
+      ultimoError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}ultimo_error'],
+      ),
+      proximoIntento: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}proximo_intento'],
+      ),
+      creadoEn: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}creado_en'],
+      )!,
+    );
+  }
+
+  @override
+  $FotosPendientesTable createAlias(String alias) {
+    return $FotosPendientesTable(attachedDatabase, alias);
+  }
+}
+
+class FotoPendienteFila extends DataClass
+    implements Insertable<FotoPendienteFila> {
+  /// uuid de la foto: se genera al tomarla y se reenvía igual en cada intento.
+  final String uuid;
+
+  /// Tarea de la foto (la evidencia es de la tarea, no de cada planta).
+  final int tareaId;
+
+  /// Opcional: registros.uuid de la planta que muestra la foto.
+  final String? registroUuid;
+
+  /// Ruta del JPEG comprimido dentro de la carpeta de la app.
+  final String ruta;
+  final DateTime tomadaEn;
+
+  /// PENDIENTE = en cola · ERROR = el ERP la rechazó (no se reintenta sola)
+  final String estado;
+  final int intentos;
+  final String? ultimoError;
+
+  /// No se reintenta antes de esta hora (espera creciente: 30 s, 2 min, 10 min).
+  final DateTime? proximoIntento;
+  final DateTime creadoEn;
+  const FotoPendienteFila({
+    required this.uuid,
+    required this.tareaId,
+    this.registroUuid,
+    required this.ruta,
+    required this.tomadaEn,
+    required this.estado,
+    required this.intentos,
+    this.ultimoError,
+    this.proximoIntento,
+    required this.creadoEn,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['uuid'] = Variable<String>(uuid);
+    map['tarea_id'] = Variable<int>(tareaId);
+    if (!nullToAbsent || registroUuid != null) {
+      map['registro_uuid'] = Variable<String>(registroUuid);
+    }
+    map['ruta'] = Variable<String>(ruta);
+    map['tomada_en'] = Variable<DateTime>(tomadaEn);
+    map['estado'] = Variable<String>(estado);
+    map['intentos'] = Variable<int>(intentos);
+    if (!nullToAbsent || ultimoError != null) {
+      map['ultimo_error'] = Variable<String>(ultimoError);
+    }
+    if (!nullToAbsent || proximoIntento != null) {
+      map['proximo_intento'] = Variable<DateTime>(proximoIntento);
+    }
+    map['creado_en'] = Variable<DateTime>(creadoEn);
+    return map;
+  }
+
+  FotosPendientesCompanion toCompanion(bool nullToAbsent) {
+    return FotosPendientesCompanion(
+      uuid: Value(uuid),
+      tareaId: Value(tareaId),
+      registroUuid: registroUuid == null && nullToAbsent
+          ? const Value.absent()
+          : Value(registroUuid),
+      ruta: Value(ruta),
+      tomadaEn: Value(tomadaEn),
+      estado: Value(estado),
+      intentos: Value(intentos),
+      ultimoError: ultimoError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ultimoError),
+      proximoIntento: proximoIntento == null && nullToAbsent
+          ? const Value.absent()
+          : Value(proximoIntento),
+      creadoEn: Value(creadoEn),
+    );
+  }
+
+  factory FotoPendienteFila.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FotoPendienteFila(
+      uuid: serializer.fromJson<String>(json['uuid']),
+      tareaId: serializer.fromJson<int>(json['tareaId']),
+      registroUuid: serializer.fromJson<String?>(json['registroUuid']),
+      ruta: serializer.fromJson<String>(json['ruta']),
+      tomadaEn: serializer.fromJson<DateTime>(json['tomadaEn']),
+      estado: serializer.fromJson<String>(json['estado']),
+      intentos: serializer.fromJson<int>(json['intentos']),
+      ultimoError: serializer.fromJson<String?>(json['ultimoError']),
+      proximoIntento: serializer.fromJson<DateTime?>(json['proximoIntento']),
+      creadoEn: serializer.fromJson<DateTime>(json['creadoEn']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'uuid': serializer.toJson<String>(uuid),
+      'tareaId': serializer.toJson<int>(tareaId),
+      'registroUuid': serializer.toJson<String?>(registroUuid),
+      'ruta': serializer.toJson<String>(ruta),
+      'tomadaEn': serializer.toJson<DateTime>(tomadaEn),
+      'estado': serializer.toJson<String>(estado),
+      'intentos': serializer.toJson<int>(intentos),
+      'ultimoError': serializer.toJson<String?>(ultimoError),
+      'proximoIntento': serializer.toJson<DateTime?>(proximoIntento),
+      'creadoEn': serializer.toJson<DateTime>(creadoEn),
+    };
+  }
+
+  FotoPendienteFila copyWith({
+    String? uuid,
+    int? tareaId,
+    Value<String?> registroUuid = const Value.absent(),
+    String? ruta,
+    DateTime? tomadaEn,
+    String? estado,
+    int? intentos,
+    Value<String?> ultimoError = const Value.absent(),
+    Value<DateTime?> proximoIntento = const Value.absent(),
+    DateTime? creadoEn,
+  }) => FotoPendienteFila(
+    uuid: uuid ?? this.uuid,
+    tareaId: tareaId ?? this.tareaId,
+    registroUuid: registroUuid.present ? registroUuid.value : this.registroUuid,
+    ruta: ruta ?? this.ruta,
+    tomadaEn: tomadaEn ?? this.tomadaEn,
+    estado: estado ?? this.estado,
+    intentos: intentos ?? this.intentos,
+    ultimoError: ultimoError.present ? ultimoError.value : this.ultimoError,
+    proximoIntento: proximoIntento.present
+        ? proximoIntento.value
+        : this.proximoIntento,
+    creadoEn: creadoEn ?? this.creadoEn,
+  );
+  FotoPendienteFila copyWithCompanion(FotosPendientesCompanion data) {
+    return FotoPendienteFila(
+      uuid: data.uuid.present ? data.uuid.value : this.uuid,
+      tareaId: data.tareaId.present ? data.tareaId.value : this.tareaId,
+      registroUuid: data.registroUuid.present
+          ? data.registroUuid.value
+          : this.registroUuid,
+      ruta: data.ruta.present ? data.ruta.value : this.ruta,
+      tomadaEn: data.tomadaEn.present ? data.tomadaEn.value : this.tomadaEn,
+      estado: data.estado.present ? data.estado.value : this.estado,
+      intentos: data.intentos.present ? data.intentos.value : this.intentos,
+      ultimoError: data.ultimoError.present
+          ? data.ultimoError.value
+          : this.ultimoError,
+      proximoIntento: data.proximoIntento.present
+          ? data.proximoIntento.value
+          : this.proximoIntento,
+      creadoEn: data.creadoEn.present ? data.creadoEn.value : this.creadoEn,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FotoPendienteFila(')
+          ..write('uuid: $uuid, ')
+          ..write('tareaId: $tareaId, ')
+          ..write('registroUuid: $registroUuid, ')
+          ..write('ruta: $ruta, ')
+          ..write('tomadaEn: $tomadaEn, ')
+          ..write('estado: $estado, ')
+          ..write('intentos: $intentos, ')
+          ..write('ultimoError: $ultimoError, ')
+          ..write('proximoIntento: $proximoIntento, ')
+          ..write('creadoEn: $creadoEn')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    uuid,
+    tareaId,
+    registroUuid,
+    ruta,
+    tomadaEn,
+    estado,
+    intentos,
+    ultimoError,
+    proximoIntento,
+    creadoEn,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FotoPendienteFila &&
+          other.uuid == this.uuid &&
+          other.tareaId == this.tareaId &&
+          other.registroUuid == this.registroUuid &&
+          other.ruta == this.ruta &&
+          other.tomadaEn == this.tomadaEn &&
+          other.estado == this.estado &&
+          other.intentos == this.intentos &&
+          other.ultimoError == this.ultimoError &&
+          other.proximoIntento == this.proximoIntento &&
+          other.creadoEn == this.creadoEn);
+}
+
+class FotosPendientesCompanion extends UpdateCompanion<FotoPendienteFila> {
+  final Value<String> uuid;
+  final Value<int> tareaId;
+  final Value<String?> registroUuid;
+  final Value<String> ruta;
+  final Value<DateTime> tomadaEn;
+  final Value<String> estado;
+  final Value<int> intentos;
+  final Value<String?> ultimoError;
+  final Value<DateTime?> proximoIntento;
+  final Value<DateTime> creadoEn;
+  final Value<int> rowid;
+  const FotosPendientesCompanion({
+    this.uuid = const Value.absent(),
+    this.tareaId = const Value.absent(),
+    this.registroUuid = const Value.absent(),
+    this.ruta = const Value.absent(),
+    this.tomadaEn = const Value.absent(),
+    this.estado = const Value.absent(),
+    this.intentos = const Value.absent(),
+    this.ultimoError = const Value.absent(),
+    this.proximoIntento = const Value.absent(),
+    this.creadoEn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FotosPendientesCompanion.insert({
+    required String uuid,
+    required int tareaId,
+    this.registroUuid = const Value.absent(),
+    required String ruta,
+    required DateTime tomadaEn,
+    this.estado = const Value.absent(),
+    this.intentos = const Value.absent(),
+    this.ultimoError = const Value.absent(),
+    this.proximoIntento = const Value.absent(),
+    this.creadoEn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : uuid = Value(uuid),
+       tareaId = Value(tareaId),
+       ruta = Value(ruta),
+       tomadaEn = Value(tomadaEn);
+  static Insertable<FotoPendienteFila> custom({
+    Expression<String>? uuid,
+    Expression<int>? tareaId,
+    Expression<String>? registroUuid,
+    Expression<String>? ruta,
+    Expression<DateTime>? tomadaEn,
+    Expression<String>? estado,
+    Expression<int>? intentos,
+    Expression<String>? ultimoError,
+    Expression<DateTime>? proximoIntento,
+    Expression<DateTime>? creadoEn,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (uuid != null) 'uuid': uuid,
+      if (tareaId != null) 'tarea_id': tareaId,
+      if (registroUuid != null) 'registro_uuid': registroUuid,
+      if (ruta != null) 'ruta': ruta,
+      if (tomadaEn != null) 'tomada_en': tomadaEn,
+      if (estado != null) 'estado': estado,
+      if (intentos != null) 'intentos': intentos,
+      if (ultimoError != null) 'ultimo_error': ultimoError,
+      if (proximoIntento != null) 'proximo_intento': proximoIntento,
+      if (creadoEn != null) 'creado_en': creadoEn,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FotosPendientesCompanion copyWith({
+    Value<String>? uuid,
+    Value<int>? tareaId,
+    Value<String?>? registroUuid,
+    Value<String>? ruta,
+    Value<DateTime>? tomadaEn,
+    Value<String>? estado,
+    Value<int>? intentos,
+    Value<String?>? ultimoError,
+    Value<DateTime?>? proximoIntento,
+    Value<DateTime>? creadoEn,
+    Value<int>? rowid,
+  }) {
+    return FotosPendientesCompanion(
+      uuid: uuid ?? this.uuid,
+      tareaId: tareaId ?? this.tareaId,
+      registroUuid: registroUuid ?? this.registroUuid,
+      ruta: ruta ?? this.ruta,
+      tomadaEn: tomadaEn ?? this.tomadaEn,
+      estado: estado ?? this.estado,
+      intentos: intentos ?? this.intentos,
+      ultimoError: ultimoError ?? this.ultimoError,
+      proximoIntento: proximoIntento ?? this.proximoIntento,
+      creadoEn: creadoEn ?? this.creadoEn,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (uuid.present) {
+      map['uuid'] = Variable<String>(uuid.value);
+    }
+    if (tareaId.present) {
+      map['tarea_id'] = Variable<int>(tareaId.value);
+    }
+    if (registroUuid.present) {
+      map['registro_uuid'] = Variable<String>(registroUuid.value);
+    }
+    if (ruta.present) {
+      map['ruta'] = Variable<String>(ruta.value);
+    }
+    if (tomadaEn.present) {
+      map['tomada_en'] = Variable<DateTime>(tomadaEn.value);
+    }
+    if (estado.present) {
+      map['estado'] = Variable<String>(estado.value);
+    }
+    if (intentos.present) {
+      map['intentos'] = Variable<int>(intentos.value);
+    }
+    if (ultimoError.present) {
+      map['ultimo_error'] = Variable<String>(ultimoError.value);
+    }
+    if (proximoIntento.present) {
+      map['proximo_intento'] = Variable<DateTime>(proximoIntento.value);
+    }
+    if (creadoEn.present) {
+      map['creado_en'] = Variable<DateTime>(creadoEn.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FotosPendientesCompanion(')
+          ..write('uuid: $uuid, ')
+          ..write('tareaId: $tareaId, ')
+          ..write('registroUuid: $registroUuid, ')
+          ..write('ruta: $ruta, ')
+          ..write('tomadaEn: $tomadaEn, ')
+          ..write('estado: $estado, ')
+          ..write('intentos: $intentos, ')
+          ..write('ultimoError: $ultimoError, ')
+          ..write('proximoIntento: $proximoIntento, ')
+          ..write('creadoEn: $creadoEn, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TareasPorFinalizarTable extends TareasPorFinalizar
+    with TableInfo<$TareasPorFinalizarTable, TareaPorFinalizarFila> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TareasPorFinalizarTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _tareaIdMeta = const VerificationMeta(
+    'tareaId',
+  );
+  @override
+  late final GeneratedColumn<int> tareaId = GeneratedColumn<int>(
+    'tarea_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fechaMeta = const VerificationMeta('fecha');
+  @override
+  late final GeneratedColumn<DateTime> fecha = GeneratedColumn<DateTime>(
+    'fecha',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [tareaId, fecha];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'tareas_por_finalizar';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TareaPorFinalizarFila> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('tarea_id')) {
+      context.handle(
+        _tareaIdMeta,
+        tareaId.isAcceptableOrUnknown(data['tarea_id']!, _tareaIdMeta),
+      );
+    }
+    if (data.containsKey('fecha')) {
+      context.handle(
+        _fechaMeta,
+        fecha.isAcceptableOrUnknown(data['fecha']!, _fechaMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fechaMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {tareaId};
+  @override
+  TareaPorFinalizarFila map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TareaPorFinalizarFila(
+      tareaId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tarea_id'],
+      )!,
+      fecha: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}fecha'],
+      )!,
+    );
+  }
+
+  @override
+  $TareasPorFinalizarTable createAlias(String alias) {
+    return $TareasPorFinalizarTable(attachedDatabase, alias);
+  }
+}
+
+class TareaPorFinalizarFila extends DataClass
+    implements Insertable<TareaPorFinalizarFila> {
+  final int tareaId;
+
+  /// Hora real en que el estudiante terminó (la de la última foto o registro).
+  final DateTime fecha;
+  const TareaPorFinalizarFila({required this.tareaId, required this.fecha});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['tarea_id'] = Variable<int>(tareaId);
+    map['fecha'] = Variable<DateTime>(fecha);
+    return map;
+  }
+
+  TareasPorFinalizarCompanion toCompanion(bool nullToAbsent) {
+    return TareasPorFinalizarCompanion(
+      tareaId: Value(tareaId),
+      fecha: Value(fecha),
+    );
+  }
+
+  factory TareaPorFinalizarFila.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TareaPorFinalizarFila(
+      tareaId: serializer.fromJson<int>(json['tareaId']),
+      fecha: serializer.fromJson<DateTime>(json['fecha']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'tareaId': serializer.toJson<int>(tareaId),
+      'fecha': serializer.toJson<DateTime>(fecha),
+    };
+  }
+
+  TareaPorFinalizarFila copyWith({int? tareaId, DateTime? fecha}) =>
+      TareaPorFinalizarFila(
+        tareaId: tareaId ?? this.tareaId,
+        fecha: fecha ?? this.fecha,
+      );
+  TareaPorFinalizarFila copyWithCompanion(TareasPorFinalizarCompanion data) {
+    return TareaPorFinalizarFila(
+      tareaId: data.tareaId.present ? data.tareaId.value : this.tareaId,
+      fecha: data.fecha.present ? data.fecha.value : this.fecha,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TareaPorFinalizarFila(')
+          ..write('tareaId: $tareaId, ')
+          ..write('fecha: $fecha')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(tareaId, fecha);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TareaPorFinalizarFila &&
+          other.tareaId == this.tareaId &&
+          other.fecha == this.fecha);
+}
+
+class TareasPorFinalizarCompanion
+    extends UpdateCompanion<TareaPorFinalizarFila> {
+  final Value<int> tareaId;
+  final Value<DateTime> fecha;
+  const TareasPorFinalizarCompanion({
+    this.tareaId = const Value.absent(),
+    this.fecha = const Value.absent(),
+  });
+  TareasPorFinalizarCompanion.insert({
+    this.tareaId = const Value.absent(),
+    required DateTime fecha,
+  }) : fecha = Value(fecha);
+  static Insertable<TareaPorFinalizarFila> custom({
+    Expression<int>? tareaId,
+    Expression<DateTime>? fecha,
+  }) {
+    return RawValuesInsertable({
+      if (tareaId != null) 'tarea_id': tareaId,
+      if (fecha != null) 'fecha': fecha,
+    });
+  }
+
+  TareasPorFinalizarCompanion copyWith({
+    Value<int>? tareaId,
+    Value<DateTime>? fecha,
+  }) {
+    return TareasPorFinalizarCompanion(
+      tareaId: tareaId ?? this.tareaId,
+      fecha: fecha ?? this.fecha,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (tareaId.present) {
+      map['tarea_id'] = Variable<int>(tareaId.value);
+    }
+    if (fecha.present) {
+      map['fecha'] = Variable<DateTime>(fecha.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TareasPorFinalizarCompanion(')
+          ..write('tareaId: $tareaId, ')
+          ..write('fecha: $fecha')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $RegistrosPendientesTable registrosPendientes =
       $RegistrosPendientesTable(this);
   late final $CacheDatosTable cacheDatos = $CacheDatosTable(this);
+  late final $FotosPendientesTable fotosPendientes = $FotosPendientesTable(
+    this,
+  );
+  late final $TareasPorFinalizarTable tareasPorFinalizar =
+      $TareasPorFinalizarTable(this);
   late final RegistrosPendientesDao registrosPendientesDao =
       RegistrosPendientesDao(this as AppDatabase);
   late final CacheDao cacheDao = CacheDao(this as AppDatabase);
+  late final FotosPendientesDao fotosPendientesDao = FotosPendientesDao(
+    this as AppDatabase,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -912,6 +1760,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     registrosPendientes,
     cacheDatos,
+    fotosPendientes,
+    tareasPorFinalizar,
   ];
 }
 
@@ -1409,6 +2259,479 @@ typedef $$CacheDatosTableProcessedTableManager =
       CacheFila,
       PrefetchHooks Function()
     >;
+typedef $$FotosPendientesTableCreateCompanionBuilder =
+    FotosPendientesCompanion Function({
+      required String uuid,
+      required int tareaId,
+      Value<String?> registroUuid,
+      required String ruta,
+      required DateTime tomadaEn,
+      Value<String> estado,
+      Value<int> intentos,
+      Value<String?> ultimoError,
+      Value<DateTime?> proximoIntento,
+      Value<DateTime> creadoEn,
+      Value<int> rowid,
+    });
+typedef $$FotosPendientesTableUpdateCompanionBuilder =
+    FotosPendientesCompanion Function({
+      Value<String> uuid,
+      Value<int> tareaId,
+      Value<String?> registroUuid,
+      Value<String> ruta,
+      Value<DateTime> tomadaEn,
+      Value<String> estado,
+      Value<int> intentos,
+      Value<String?> ultimoError,
+      Value<DateTime?> proximoIntento,
+      Value<DateTime> creadoEn,
+      Value<int> rowid,
+    });
+
+class $$FotosPendientesTableFilterComposer
+    extends Composer<_$AppDatabase, $FotosPendientesTable> {
+  $$FotosPendientesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get uuid => $composableBuilder(
+    column: $table.uuid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get tareaId => $composableBuilder(
+    column: $table.tareaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get registroUuid => $composableBuilder(
+    column: $table.registroUuid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ruta => $composableBuilder(
+    column: $table.ruta,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get tomadaEn => $composableBuilder(
+    column: $table.tomadaEn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get estado => $composableBuilder(
+    column: $table.estado,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get intentos => $composableBuilder(
+    column: $table.intentos,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ultimoError => $composableBuilder(
+    column: $table.ultimoError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get proximoIntento => $composableBuilder(
+    column: $table.proximoIntento,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get creadoEn => $composableBuilder(
+    column: $table.creadoEn,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$FotosPendientesTableOrderingComposer
+    extends Composer<_$AppDatabase, $FotosPendientesTable> {
+  $$FotosPendientesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get uuid => $composableBuilder(
+    column: $table.uuid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get tareaId => $composableBuilder(
+    column: $table.tareaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get registroUuid => $composableBuilder(
+    column: $table.registroUuid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ruta => $composableBuilder(
+    column: $table.ruta,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get tomadaEn => $composableBuilder(
+    column: $table.tomadaEn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get estado => $composableBuilder(
+    column: $table.estado,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get intentos => $composableBuilder(
+    column: $table.intentos,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get ultimoError => $composableBuilder(
+    column: $table.ultimoError,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get proximoIntento => $composableBuilder(
+    column: $table.proximoIntento,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get creadoEn => $composableBuilder(
+    column: $table.creadoEn,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$FotosPendientesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FotosPendientesTable> {
+  $$FotosPendientesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get uuid =>
+      $composableBuilder(column: $table.uuid, builder: (column) => column);
+
+  GeneratedColumn<int> get tareaId =>
+      $composableBuilder(column: $table.tareaId, builder: (column) => column);
+
+  GeneratedColumn<String> get registroUuid => $composableBuilder(
+    column: $table.registroUuid,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ruta =>
+      $composableBuilder(column: $table.ruta, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get tomadaEn =>
+      $composableBuilder(column: $table.tomadaEn, builder: (column) => column);
+
+  GeneratedColumn<String> get estado =>
+      $composableBuilder(column: $table.estado, builder: (column) => column);
+
+  GeneratedColumn<int> get intentos =>
+      $composableBuilder(column: $table.intentos, builder: (column) => column);
+
+  GeneratedColumn<String> get ultimoError => $composableBuilder(
+    column: $table.ultimoError,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get proximoIntento => $composableBuilder(
+    column: $table.proximoIntento,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get creadoEn =>
+      $composableBuilder(column: $table.creadoEn, builder: (column) => column);
+}
+
+class $$FotosPendientesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $FotosPendientesTable,
+          FotoPendienteFila,
+          $$FotosPendientesTableFilterComposer,
+          $$FotosPendientesTableOrderingComposer,
+          $$FotosPendientesTableAnnotationComposer,
+          $$FotosPendientesTableCreateCompanionBuilder,
+          $$FotosPendientesTableUpdateCompanionBuilder,
+          (
+            FotoPendienteFila,
+            BaseReferences<
+              _$AppDatabase,
+              $FotosPendientesTable,
+              FotoPendienteFila
+            >,
+          ),
+          FotoPendienteFila,
+          PrefetchHooks Function()
+        > {
+  $$FotosPendientesTableTableManager(
+    _$AppDatabase db,
+    $FotosPendientesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FotosPendientesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FotosPendientesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FotosPendientesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> uuid = const Value.absent(),
+                Value<int> tareaId = const Value.absent(),
+                Value<String?> registroUuid = const Value.absent(),
+                Value<String> ruta = const Value.absent(),
+                Value<DateTime> tomadaEn = const Value.absent(),
+                Value<String> estado = const Value.absent(),
+                Value<int> intentos = const Value.absent(),
+                Value<String?> ultimoError = const Value.absent(),
+                Value<DateTime?> proximoIntento = const Value.absent(),
+                Value<DateTime> creadoEn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FotosPendientesCompanion(
+                uuid: uuid,
+                tareaId: tareaId,
+                registroUuid: registroUuid,
+                ruta: ruta,
+                tomadaEn: tomadaEn,
+                estado: estado,
+                intentos: intentos,
+                ultimoError: ultimoError,
+                proximoIntento: proximoIntento,
+                creadoEn: creadoEn,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String uuid,
+                required int tareaId,
+                Value<String?> registroUuid = const Value.absent(),
+                required String ruta,
+                required DateTime tomadaEn,
+                Value<String> estado = const Value.absent(),
+                Value<int> intentos = const Value.absent(),
+                Value<String?> ultimoError = const Value.absent(),
+                Value<DateTime?> proximoIntento = const Value.absent(),
+                Value<DateTime> creadoEn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => FotosPendientesCompanion.insert(
+                uuid: uuid,
+                tareaId: tareaId,
+                registroUuid: registroUuid,
+                ruta: ruta,
+                tomadaEn: tomadaEn,
+                estado: estado,
+                intentos: intentos,
+                ultimoError: ultimoError,
+                proximoIntento: proximoIntento,
+                creadoEn: creadoEn,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$FotosPendientesTable, FotoPendienteFila>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $FotosPendientesTable,
+                    FotoPendienteFila
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$FotosPendientesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $FotosPendientesTable,
+      FotoPendienteFila,
+      $$FotosPendientesTableFilterComposer,
+      $$FotosPendientesTableOrderingComposer,
+      $$FotosPendientesTableAnnotationComposer,
+      $$FotosPendientesTableCreateCompanionBuilder,
+      $$FotosPendientesTableUpdateCompanionBuilder,
+      (
+        FotoPendienteFila,
+        BaseReferences<_$AppDatabase, $FotosPendientesTable, FotoPendienteFila>,
+      ),
+      FotoPendienteFila,
+      PrefetchHooks Function()
+    >;
+typedef $$TareasPorFinalizarTableCreateCompanionBuilder =
+    TareasPorFinalizarCompanion Function({
+      Value<int> tareaId,
+      required DateTime fecha,
+    });
+typedef $$TareasPorFinalizarTableUpdateCompanionBuilder =
+    TareasPorFinalizarCompanion Function({
+      Value<int> tareaId,
+      Value<DateTime> fecha,
+    });
+
+class $$TareasPorFinalizarTableFilterComposer
+    extends Composer<_$AppDatabase, $TareasPorFinalizarTable> {
+  $$TareasPorFinalizarTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get tareaId => $composableBuilder(
+    column: $table.tareaId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get fecha => $composableBuilder(
+    column: $table.fecha,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TareasPorFinalizarTableOrderingComposer
+    extends Composer<_$AppDatabase, $TareasPorFinalizarTable> {
+  $$TareasPorFinalizarTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get tareaId => $composableBuilder(
+    column: $table.tareaId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get fecha => $composableBuilder(
+    column: $table.fecha,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TareasPorFinalizarTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TareasPorFinalizarTable> {
+  $$TareasPorFinalizarTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get tareaId =>
+      $composableBuilder(column: $table.tareaId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get fecha =>
+      $composableBuilder(column: $table.fecha, builder: (column) => column);
+}
+
+class $$TareasPorFinalizarTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TareasPorFinalizarTable,
+          TareaPorFinalizarFila,
+          $$TareasPorFinalizarTableFilterComposer,
+          $$TareasPorFinalizarTableOrderingComposer,
+          $$TareasPorFinalizarTableAnnotationComposer,
+          $$TareasPorFinalizarTableCreateCompanionBuilder,
+          $$TareasPorFinalizarTableUpdateCompanionBuilder,
+          (
+            TareaPorFinalizarFila,
+            BaseReferences<
+              _$AppDatabase,
+              $TareasPorFinalizarTable,
+              TareaPorFinalizarFila
+            >,
+          ),
+          TareaPorFinalizarFila,
+          PrefetchHooks Function()
+        > {
+  $$TareasPorFinalizarTableTableManager(
+    _$AppDatabase db,
+    $TareasPorFinalizarTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TareasPorFinalizarTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TareasPorFinalizarTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TareasPorFinalizarTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback: ({
+            Value<int> tareaId = const Value.absent(),
+            Value<DateTime> fecha = const Value.absent(),
+          }) => TareasPorFinalizarCompanion(tareaId: tareaId, fecha: fecha),
+          createCompanionCallback:
+              ({
+                Value<int> tareaId = const Value.absent(),
+                required DateTime fecha,
+              }) => TareasPorFinalizarCompanion.insert(
+                tareaId: tareaId,
+                fecha: fecha,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TareasPorFinalizarTable, TareaPorFinalizarFila>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TareasPorFinalizarTable,
+                    TareaPorFinalizarFila
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TareasPorFinalizarTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TareasPorFinalizarTable,
+      TareaPorFinalizarFila,
+      $$TareasPorFinalizarTableFilterComposer,
+      $$TareasPorFinalizarTableOrderingComposer,
+      $$TareasPorFinalizarTableAnnotationComposer,
+      $$TareasPorFinalizarTableCreateCompanionBuilder,
+      $$TareasPorFinalizarTableUpdateCompanionBuilder,
+      (
+        TareaPorFinalizarFila,
+        BaseReferences<
+          _$AppDatabase,
+          $TareasPorFinalizarTable,
+          TareaPorFinalizarFila
+        >,
+      ),
+      TareaPorFinalizarFila,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -1417,4 +2740,8 @@ class $AppDatabaseManager {
       $$RegistrosPendientesTableTableManager(_db, _db.registrosPendientes);
   $$CacheDatosTableTableManager get cacheDatos =>
       $$CacheDatosTableTableManager(_db, _db.cacheDatos);
+  $$FotosPendientesTableTableManager get fotosPendientes =>
+      $$FotosPendientesTableTableManager(_db, _db.fotosPendientes);
+  $$TareasPorFinalizarTableTableManager get tareasPorFinalizar =>
+      $$TareasPorFinalizarTableTableManager(_db, _db.tareasPorFinalizar);
 }

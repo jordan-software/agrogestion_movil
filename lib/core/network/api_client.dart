@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import '../config/api_config.dart';
 import '../storage/session_storage.dart';
@@ -53,17 +54,51 @@ class ApiClient {
     );
   }
 
+  Future<dynamic> delete(String path, {bool auth = true}) {
+    return _enviar(auth, (headers) => _client.delete(_uri(path), headers: headers));
+  }
+
   Uri _uri(String path) => Uri.parse('$_baseUrl$path');
+
+  /// POST multipart/form-data con un archivo JPEG (fotos de evidencia).
+  /// La petición se arma de nuevo en cada intento (el archivo se vuelve a leer).
+  Future<dynamic> postArchivo(
+    String path, {
+    required Map<String, String> campos,
+    required String campoArchivo,
+    required String rutaArchivo,
+  }) {
+    return _enviar(
+      true,
+      (headers) async {
+        final peticion = http.MultipartRequest('POST', _uri(path))
+          ..headers.addAll(Map.of(headers)..remove('Content-Type'))
+          ..fields.addAll(campos)
+          ..files.add(await http.MultipartFile.fromPath(
+            campoArchivo,
+            rutaArchivo,
+            filename: 'evidencia.jpg',
+            contentType: MediaType('image', 'jpeg'),
+          ));
+        return http.Response.fromStream(await _client.send(peticion));
+      },
+      duracion: ApiConfig.timeoutSubida,
+    );
+  }
+
+  /// Token actual (para pedir imágenes protegidas con Image.network).
+  Future<String?> token() => _storage.leerToken();
 
   /// Envía la petición; si responde 401, renueva el token y la repite una vez.
   Future<dynamic> _enviar(
     bool auth,
-    Future<http.Response> Function(Map<String, String> headers) peticion,
-  ) async {
-    var resp = await _ejecutar(() async => peticion(await _headers(auth)));
+    Future<http.Response> Function(Map<String, String> headers) peticion, {
+    Duration duracion = ApiConfig.timeout,
+  }) async {
+    var resp = await _ejecutar(() async => peticion(await _headers(auth)), duracion);
 
     if (auth && resp.statusCode == 401 && await _renovarToken()) {
-      resp = await _ejecutar(() async => peticion(await _headers(auth)));
+      resp = await _ejecutar(() async => peticion(await _headers(auth)), duracion);
     }
     return _procesar(resp);
   }
@@ -119,9 +154,12 @@ class ApiClient {
   }
 
   /// Ejecuta la petición y traduce los fallos de conexión.
-  Future<http.Response> _ejecutar(Future<http.Response> Function() peticion) async {
+  Future<http.Response> _ejecutar(
+    Future<http.Response> Function() peticion, [
+    Duration duracion = ApiConfig.timeout,
+  ]) async {
     try {
-      return await peticion().timeout(ApiConfig.timeout);
+      return await peticion().timeout(duracion);
     } on TimeoutException {
       throw const ApiException(
         'El servidor tardó demasiado en responder. Intenta de nuevo.',

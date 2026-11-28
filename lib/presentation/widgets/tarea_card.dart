@@ -8,10 +8,17 @@ import 'etiqueta_local.dart';
 
 /// Tarjeta de una tarea asignada (viene del ERP agronómico).
 class TareaCard extends StatelessWidget {
-  const TareaCard({super.key, required this.tarea, required this.onRealizar});
+  const TareaCard({
+    super.key,
+    required this.tarea,
+    required this.onRealizar,
+    required this.onTomarFoto,
+  });
 
   final Tarea tarea;
   final VoidCallback onRealizar;
+  /// v13: solo se usa cuando ya registró todo y falta la foto (las fotos se toman en el formulario).
+  final VoidCallback onTomarFoto;
 
   String _fechaTexto() {
     final f = DateFormat('d MMM', 'es');
@@ -132,6 +139,11 @@ class TareaCard extends StatelessWidget {
                 color: AppColors.tertiary,
               ),
             ],
+            // v13: las fotos se toman en el formulario; aquí solo se avisa si falta la evidencia
+            if (tarea.faltaSoloEvidencia) ...[
+              const SizedBox(height: 12),
+              _AvisoEvidencia(tarea: tarea),
+            ],
             if (tarea.registradaLocalmente) ...[
               const SizedBox(height: 12),
               EtiquetaLocal(
@@ -170,6 +182,25 @@ class TareaCard extends StatelessWidget {
         label: const Text('Corregir'),
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.error,
+          foregroundColor: Colors.white,
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    }
+
+    // Ya registró todas las plantas: solo falta la foto de evidencia
+    if (tarea.faltaSoloEvidencia) {
+      return FilledButton.icon(
+        onPressed: onTomarFoto,
+        icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+        label: Text(
+          tarea.fotosFaltantes == 1
+              ? 'Tomar foto de evidencia'
+              : 'Tomar fotos de evidencia (faltan ${tarea.fotosFaltantes})',
+        ),
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -384,6 +415,10 @@ class _SituacionBadge extends StatelessWidget {
           texto = 'Por corregir';
           color = AppColors.error;
           icono = Icons.report_outlined;
+        } else if (tarea.faltaSoloEvidencia) {
+          texto = 'Falta evidencia';
+          color = AppColors.tertiary;
+          icono = Icons.photo_camera_outlined;
         } else {
           texto = tarea.enProgreso ? 'En progreso' : 'Pendiente';
           color = AppColors.tertiary;
@@ -402,6 +437,43 @@ class _SituacionBadge extends StatelessWidget {
           style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
         ),
       ],
+    );
+  }
+}
+/// Ya registró todo, pero falta la foto de evidencia (p. ej. el docente ocultó una).
+class _AvisoEvidencia extends StatelessWidget {
+  const _AvisoEvidencia({required this.tarea});
+
+  final Tarea tarea;
+
+  @override
+  Widget build(BuildContext context) {
+    final ocultas = tarea.fotosOcultas;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.neutral,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.borde),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.photo_camera_outlined, size: 18, color: AppColors.tertiary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              ocultas.isNotEmpty
+                  ? 'El docente ocultó una foto: ${ocultas.last.motivoOcultar ?? 'sin motivo indicado'}. '
+                      'Toma otra para completar la tarea (Fotos: ${tarea.fotosTotales} de ${tarea.fotosMinimas}).'
+                  : 'Falta la foto de evidencia para completar la tarea '
+                      '(Fotos: ${tarea.fotosTotales} de ${tarea.fotosMinimas}).',
+              style: const TextStyle(fontSize: 13, color: AppColors.texto),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

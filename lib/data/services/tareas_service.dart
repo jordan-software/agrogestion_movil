@@ -59,13 +59,14 @@ class TareasService {
     return (cache.datos as List<dynamic>, cache.actualizadoEn);
   }
 
-  /// Aplica a cada tarea los registros que siguen en el celular sin subir.
+  /// Aplica a cada tarea los registros y las fotos que siguen en el celular sin subir.
   Future<List<Tarea>> _sumarPendientes(List<Tarea> tareas) async {
     final pendientes = await _pendientes.listar(estado: 'PENDIENTE');
-    if (pendientes.isEmpty) return tareas;
+    final fotos = (await _db.fotosPendientesDao.listar()).where((f) => f.estado == 'PENDIENTE');
+    if (pendientes.isEmpty && fotos.isEmpty) return tareas;
 
     return tareas.map((t) {
-      var tarea = t;
+      var tarea = t.conFotosLocales(fotos.where((f) => f.tareaId == t.id).length);
       for (final p in pendientes.where((p) => p.tareaId == t.id)) {
         tarea = tarea.conRegistro(
           finalizada: false,

@@ -7,11 +7,14 @@ import '../../core/database/app_database.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/models/registro_historial.dart';
+import '../../data/models/tarea.dart';
 import '../../data/services/historial_service.dart';
 import '../../data/services/sincronizacion_service.dart';
+import '../../data/services/tareas_service.dart';
 import '../widgets/estado_sincronizacion.dart';
 import '../widgets/etapa_chip.dart';
 import '../widgets/registro_detalle_sheet.dart';
+import '../widgets/registro_form_sheet.dart';
 
 enum FiltroHistorial { todos, enviados, sinEnviar }
 
@@ -312,13 +315,55 @@ class _HistorialScreenState extends State<HistorialScreen> {
             for (final r in grupo.value) ...[
               _RegistroItem(
                 registro: r,
-                onTap: () => RegistroDetalleSheet.mostrar(context, r),
+                onTap: () => _verDetalle(r),
               ),
               const SizedBox(height: 10),
             ],
           ],
       ],
     );
+  }
+
+  /// Detalle del registro; si toca «Editar», abre el formulario con sus datos.
+  Future<void> _verDetalle(RegistroHistorial r) async {
+    final editar = await RegistroDetalleSheet.mostrar(context, r);
+    if (editar != true || !mounted) return;
+
+    // El formulario necesita la tarea (campos, plantas, fotos): se busca en mis-tareas
+    final Tarea? tarea;
+    try {
+      final tareas = await TareasService().listarAsignadas();
+      tarea = tareas.where((t) => t.id == r.tareaId).firstOrNull;
+    } on ApiException catch (e) {
+      _avisar(e.mensaje);
+      return;
+    }
+    if (!mounted) return;
+    if (tarea == null) {
+      _avisar('No se encontró la tarea de este registro. Desliza para recargar e intenta de nuevo.');
+      return;
+    }
+
+    final resultado = await RegistroFormSheet.mostrar(context, tarea, edicion: r);
+    if (resultado == null || !mounted) return; // canceló
+    _avisar(
+      resultado.guardadoLocal
+          ? 'Sin conexión: los cambios quedaron en el celular y se enviarán automáticamente.'
+          : 'Registro actualizado.',
+      color: AppColors.primary,
+    );
+    _cargar(silencioso: true);
+  }
+
+  void _avisar(String texto, {Color? color}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(texto),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: color,
+      ));
   }
 
   Widget _vistaVacia() {

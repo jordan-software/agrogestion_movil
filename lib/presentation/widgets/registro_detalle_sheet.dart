@@ -3,16 +3,19 @@ import 'package:intl/intl.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../data/models/registro_historial.dart';
+import '../../data/services/evidencias_service.dart';
 import 'etapa_chip.dart';
+import 'evidencia_tarea.dart';
 
-/// Detalle de un registro: datos de la actividad, fechas, estado y ubicación.
+/// Detalle de un registro: datos de la actividad, fotos, fechas, estado y ubicación.
+/// Devuelve `true` si el estudiante tocó «Editar».
 class RegistroDetalleSheet extends StatelessWidget {
   const RegistroDetalleSheet({super.key, required this.registro});
 
   final RegistroHistorial registro;
 
-  static Future<void> mostrar(BuildContext context, RegistroHistorial registro) {
-    return showModalBottomSheet<void>(
+  static Future<bool?> mostrar(BuildContext context, RegistroHistorial registro) {
+    return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -142,6 +145,16 @@ class RegistroDetalleSheet extends StatelessWidget {
                       ],
                     ),
 
+                  // Fotos de evidencia de la tarea (v13)
+                  if (r.fotos.isNotEmpty || r.fotosMinimas > 0) ...[
+                    _Seccion(
+                      r.fotosMinimas > 0
+                          ? 'Fotos de evidencia (${r.fotos.where((f) => !f.oculta).length} de ${r.fotosMinimas})'
+                          : 'Fotos de evidencia',
+                    ),
+                    _GaleriaFotos(registro: r),
+                  ],
+
                   // Fechas
                   const _Seccion('Fechas'),
                   _Tarjeta(
@@ -202,18 +215,42 @@ class RegistroDetalleSheet extends StatelessWidget {
             ),
             child: SafeArea(
               top: false,
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              child: Row(
+                children: [
+                  if (r.editable) ...[
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).pop(true),
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Editar'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: const BorderSide(color: AppColors.primary),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                        ),
+                        child: const Text('Cerrar'),
+                      ),
+                    ),
                   ),
-                  child: const Text('Cerrar'),
-                ),
+                ],
               ),
             ),
           ),
@@ -425,6 +462,52 @@ class _Aviso extends StatelessWidget {
           Expanded(child: Text(texto, style: TextStyle(color: color, fontSize: 13.5))),
         ],
       ),
+    );
+  }
+}
+
+/// Miniaturas de las fotos de la tarea (se tocan para verlas en grande).
+class _GaleriaFotos extends StatefulWidget {
+  const _GaleriaFotos({required this.registro});
+
+  final RegistroHistorial registro;
+
+  @override
+  State<_GaleriaFotos> createState() => _GaleriaFotosState();
+}
+
+class _GaleriaFotosState extends State<_GaleriaFotos> {
+  late final Future<String?> _token = EvidenciasService().token();
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.registro;
+    if (r.fotos.isEmpty) {
+      return const Text(
+        'Esta tarea todavía no tiene fotos.',
+        style: TextStyle(color: AppColors.textoSecundario),
+      );
+    }
+    final ocultas = r.fotos.where((f) => f.oculta).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 72,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [for (final f in r.fotos) MiniaturaEvidencia(foto: f, token: _token)],
+          ),
+        ),
+        for (final f in ocultas)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'El docente ocultó una foto: ${f.motivoOcultar ?? 'sin motivo indicado'}',
+              style: const TextStyle(fontSize: 12.5, color: AppColors.error),
+            ),
+          ),
+      ],
     );
   }
 }
