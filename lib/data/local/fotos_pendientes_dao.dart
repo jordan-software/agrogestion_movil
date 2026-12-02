@@ -80,13 +80,22 @@ class FotosPendientesDao extends DatabaseAccessor<AppDatabase> with _$FotosPendi
 
   /// El ERP confirmó la foto (200/201) o el estudiante la quitó antes de subirla:
   /// se borra la fila y el archivo del celular.
-  Future<void> eliminar(String uuid) async {
+  /// [conservarCopia]: la foto ya llegó al ERP; el archivo se mueve a «subidas/<uuid>.jpg»
+  /// para seguir viéndola sin internet (formulario e historial).
+  Future<void> eliminar(String uuid, {bool conservarCopia = false}) async {
     final fila = await (select(fotosPendientes)..where((t) => t.uuid.equals(uuid))).getSingleOrNull();
     if (fila == null) return;
     await (delete(fotosPendientes)..where((t) => t.uuid.equals(uuid))).go();
     try {
       final archivo = File(fila.ruta);
-      if (await archivo.exists()) await archivo.delete();
+      if (!await archivo.exists()) return;
+      if (conservarCopia) {
+        final subidas = Directory('${archivo.parent.path}/subidas');
+        if (!await subidas.exists()) await subidas.create(recursive: true);
+        await archivo.rename('${subidas.path}/$uuid.jpg');
+      } else {
+        await archivo.delete();
+      }
     } catch (_) {
       // Si el archivo ya no estaba, no pasa nada.
     }

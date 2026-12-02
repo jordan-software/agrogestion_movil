@@ -9,6 +9,7 @@ import '../../core/database/app_database.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/conectividad.dart';
 import '../../core/theme/app_colors.dart';
+import '../../data/local/registros_pendientes_dao.dart';
 import '../../data/models/campo_formulario.dart';
 import '../../data/models/foto_evidencia.dart';
 import '../../data/models/registro_historial.dart';
@@ -90,7 +91,7 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
   /// - Tarea con plantas: las fotos de ESTA planta (al editar, las de su registro).
   /// - Tarea de todo el lote: las de la tarea.
   /// (El estudiante solo agrega fotos: ocultarlas o borrarlas lo hace el docente.)
-  late final List<FotoEvidencia> _subidas = _tarea.fotos
+  List<FotoEvidencia> get _subidas => _tarea.fotos
       .where((f) => !f.oculta)
       .where((f) => !_porPlanta || (_editando && f.registroId == _edicion!.id))
       .toList();
@@ -112,7 +113,12 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
   String? _error;
 
   Tarea get _tarea => widget.tarea;
-  RegistroHistorial? get _edicion => widget.edicion;
+  /// Registro que se está editando (cambia si se toca otra planta en el mapa).
+  late RegistroHistorial? _edicionActual = widget.edicion;
+  RegistroHistorial? get _edicion => _edicionActual;
+
+  /// Registros de esta tarea que siguen en el celular (para editar otra planta desde el mapa).
+  List<RegistroPendienteFila> _localesTarea = const [];
   bool get _editando => _edicion != null;
 
   @override
@@ -133,7 +139,13 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
     for (final insumo in _tarea.insumos) {
       _insumos[insumo.insumoId] = TextEditingController();
     }
-    if (_editando) _prellenar(_edicion!);
+    if (_editando) {
+      _prellenar(_edicion!);
+      // Registros de la tarea en el celular: también se pueden elegir en el mapa
+      AppDatabase.instancia.registrosPendientesDao.listar().then((filas) {
+        if (mounted) setState(() => _localesTarea = filas.where((f) => f.tareaId == _tarea.id).toList());
+      });
+    }
 
     _escuchaFotos = AppDatabase.instancia.fotosPendientesDao
         .vigilarDeTarea(_tarea.id)
@@ -177,6 +189,118 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
     _observaciones.text = porClave['observaciones'] ?? '';
     _plantaId = r.plantaId;
     _inicial = _huella();
+  }
+
+  // ------------------------------------------------------------ editar otra planta desde el mapa
+
+  /// Plantas cuyo registro todavía se puede corregir: en la nube sin validar ni anular,
+  /// o guardado en el celular.
+  Set<int> get _plantasEditables => {
+        for (final e in _tarea.ultimosPorPlanta.entries)
+          if (e.value['estado'] == 'REGISTRADO') e.key,
+        for (final f in _localesTarea)
+          if (f.plantaId != null) f.plantaId!,
+      };
+
+  Future<void> _cambiarPlantaEditada(int plantaId) async {
+    if (plantaId == _plantaId) return;
+    final codigo = _tarea.plantas.where((p) => p.id == plantaId).firstOrNull?.codigo ?? '';
+
+    if (_hayCambios) {
+      final cambiar = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('¿Cambiar de planta?'),
+          content: Text(
+            'Los cambios que hiciste en la planta ${_edicion?.plantaCodigo ?? ''} no se guardarán'
+            '${_fotosSesion.isEmpty ? '' : ' y las fotos nuevas se borrarán'}.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Seguir editando')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: Text('Editar $codigo'),
+            ),
+          ],
+        ),
+      );
+      if (cambiar != true) return;
+    }
+    for (final uuid in _fotosSesion) {
+      await _evidencias.quitar(uuid);
+    }
+
+    final nuevo = _registroDePlanta(plantaId, codigo);
+    if (nuevo == null || !mounted) return;
+    setState(() {
+      _edicionActual = nuevo;
+      _fotosSesion.clear();
+      _error = null;
+      for (final c in _controles.values) {
+        c.clear();
+      }
+      _opciones.updateAll((_, _) => null);
+      _fechas.updateAll((_, _) => null);
+      _observaciones.clear();
+      _prellenar(nuevo);
+    });
+  }
+
+  /// Registro de una planta para editarlo: primero el del celular (aún sin enviar),
+  /// si no, el último de la nube (viene en mis-tareas).
+  RegistroHistorial? _registroDePlanta(int plantaId, String codigo) {
+    final local = _localesTarea.where((f) => f.plantaId == plantaId).lastOrNull;
+    final nube = _tarea.ultimosPorPlanta[plantaId];
+    final Map<String, Object?> valores = local != null
+        ? local.valoresMapa
+        : {for (final e in (nube ?? const {}).entries) '${e.key}': e.value};
+    if (local == null && nube == null) return null;
+
+    final datos = <DatoRegistro>[
+      for (final campo in _tarea.formulario)
+        if (valores[campo.campo] != null)
+          DatoRegistro(
+            etiqueta: campo.etiqueta,
+            valor: '${valores[campo.campo]}',
+            clave: campo.campo,
+            crudo: '${valores[campo.campo]}',
+          ),
+      if (valores['descripcion'] != null)
+        DatoRegistro(
+          etiqueta: 'Observaciones',
+          valor: '${valores['descripcion']}',
+          clave: 'observaciones',
+          crudo: '${valores['descripcion']}',
+        ),
+    ];
+    final fecha = local?.fechaRealizacion ??
+        DateTime.tryParse('${nube?['fecha_1']}') ??
+        DateTime.tryParse('${nube?['fecha_registro']}') ??
+        DateTime.now();
+
+    return RegistroHistorial(
+      id: local == null ? (nube?['id'] as num?)?.toInt() : null,
+      uuid: local?.uuid ?? nube?['uuid']?.toString(),
+      estado: local == null
+          ? EstadoEnvio.enviado
+          : (local.conError ? EstadoEnvio.rechazado : EstadoEnvio.pendiente),
+      fechaRealizacion: fecha,
+      fechaRegistro: local?.creadoEn ?? DateTime.tryParse('${nube?['fecha_registro']}') ?? fecha,
+      fueraDePlazo: false,
+      tareaId: _tarea.id,
+      tipoTarea: _tarea.tipoTarea,
+      etapa: _tarea.etapa,
+      estadoTarea: _tarea.estado,
+      fechaFin: _tarea.fechaFin,
+      loteCodigo: _tarea.loteNombre,
+      loteNombre: '',
+      plantaCodigo: codigo,
+      plantaId: plantaId,
+      datos: datos,
+      fotos: _tarea.fotos,
+      fotosMinimas: _tarea.fotosMinimas,
+    );
   }
 
   /// Resumen del formulario para comparar si cambió algo.
@@ -514,19 +638,28 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
                         const TituloSeccion('Ubicación'),
                         _ubicacion(),
                         // Mapa del lote: a dónde ir y cuáles faltan (tocar una planta la elige)
-                        if (_tarea.requiereSeleccionPlanta && !_editando) ...[
+                        if (_tarea.requiereSeleccionPlanta) ...[
                           const SizedBox(height: 12),
-                          MapaLote(
-                            tarea: _tarea,
-                            seleccionada: _plantaId,
-                            onElegir: _tarea.plantas.length > 1
-                                ? (id) => setState(() {
-                                      _plantaId = id;
-                                      _errorPlanta = false;
-                                    })
-                                : null,
-                            onCargado: (hay) => setState(() => _hayMapa = hay),
-                          ),
+                          if (_editando)
+                            // Al editar: tocar otra planta registrada abre su registro aquí mismo
+                            MapaLote(
+                              tarea: _tarea,
+                              seleccionada: _plantaId,
+                              elegibles: _plantasEditables,
+                              onElegir: _plantasEditables.length > 1 ? _cambiarPlantaEditada : null,
+                            )
+                          else
+                            MapaLote(
+                              tarea: _tarea,
+                              seleccionada: _plantaId,
+                              onElegir: _tarea.plantas.length > 1
+                                  ? (id) => setState(() {
+                                        _plantaId = id;
+                                        _errorPlanta = false;
+                                      })
+                                  : null,
+                              onCargado: (hay) => setState(() => _hayMapa = hay),
+                            ),
                         ],
                         const SizedBox(height: 12),
                         _fechaAutomatica(),

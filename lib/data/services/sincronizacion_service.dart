@@ -45,6 +45,7 @@ class SincronizacionService {
   void iniciar() {
     // Fotos de un formulario que nunca se guardó (la app se cerró con él abierto)
     _fotosDao.descartarBorradores();
+    EvidenciasService.limpiarCopias(); // copias de fotos ya subidas de hace más de 60 días
     _escuchaRed ??= Conectividad.cambios.listen((hayRed) async {
       if (!hayRed) return;
       await _fotosDao.quitarEsperas(); // volvió la señal: no esperar los 10 min
@@ -152,7 +153,8 @@ class SincronizacionService {
     for (final foto in fotos) {
       try {
         await _evidencias.subir(foto); // 201 nueva · 200 ya estaba (mismo uuid)
-        await _fotosDao.eliminar(foto.uuid); // recién ahora se borra del celular
+        // recién ahora sale de la cola (queda una copia para verla sin internet)
+        await _fotosDao.eliminar(foto.uuid, conservarCopia: true);
         await _fotosDao.marcarPorFinalizar(foto.tareaId, foto.tomadaEn);
         subidos++;
       } on ApiException catch (e) {

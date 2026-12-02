@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import '../../core/config/api_config.dart';
 import '../../core/database/app_database.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/conectividad.dart';
 import '../models/planta_mapa.dart';
 
 /// Plantas de cada lote para el mapa de la tarea. Se guardan en el celular para
@@ -15,17 +18,36 @@ class LotesService {
 
   static String _clave(int loteId) => 'plantas_lote_$loteId';
 
-  /// Plantas del lote: del servidor si hay señal; si no, la última copia guardada.
-  /// Devuelve una lista vacía si no hay ni conexión ni copia.
+  /// Plantas del lote. Primero la copia del celular (así el mapa sale igual y al
+  /// instante con o sin internet) y, si hay señal, se actualiza por detrás para la
+  /// próxima vez. Sin copia: se descarga; sin copia ni señal, lista vacía.
   Future<List<PlantaMapa>> plantas(int loteId) async {
+    final copia = await _leerCopia(loteId);
+    if (copia != null) {
+      unawaited(_actualizarPorDetras(loteId));
+      return copia;
+    }
+    if (!await Conectividad.hayRed()) return const [];
     try {
       return await descargar(loteId);
-    } on ApiException catch (e) {
-      if (!e.esTemporal && !e.sinConexion) rethrow;
-      final copia = await _db.cacheDao.leer(_clave(loteId));
-      final datos = copia?.datos;
-      if (datos is! List) return const [];
-      return datos.whereType<Map<String, dynamic>>().map(PlantaMapa.fromJson).toList();
+    } on ApiException {
+      return const [];
+    }
+  }
+
+  Future<List<PlantaMapa>?> _leerCopia(int loteId) async {
+    final copia = await _db.cacheDao.leer(_clave(loteId));
+    final datos = copia?.datos;
+    if (datos is! List || datos.isEmpty) return null;
+    return datos.whereType<Map<String, dynamic>>().map(PlantaMapa.fromJson).toList();
+  }
+
+  Future<void> _actualizarPorDetras(int loteId) async {
+    if (!await Conectividad.hayRed()) return;
+    try {
+      await descargar(loteId);
+    } catch (_) {
+      // Sin señal real o servidor caído: se queda la copia anterior.
     }
   }
 

@@ -128,6 +128,36 @@ class EvidenciasService {
   /// Token para mostrar las fotos ya subidas (Image.network con Authorization).
   Future<String?> token() => _erp.token();
 
+  // ------------------------------------------------------------ copias de fotos ya subidas
+
+  /// Copia en el celular de una foto que ya está en el ERP (si se tomó en este celular).
+  /// Sirve para verla igual con o sin internet.
+  static Future<File?> copiaLocal(String uuid) async {
+    if (uuid.isEmpty) return null;
+    try {
+      final base = await getApplicationDocumentsDirectory();
+      final archivo = File('${base.path}/evidencias/subidas/$uuid.jpg');
+      return await archivo.exists() ? archivo : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Borra las copias de fotos subidas con más de [dias] días (para no llenar el celular).
+  static Future<void> limpiarCopias({int dias = 60}) async {
+    try {
+      final base = await getApplicationDocumentsDirectory();
+      final carpeta = Directory('${base.path}/evidencias/subidas');
+      if (!await carpeta.exists()) return;
+      final limite = DateTime.now().subtract(Duration(days: dias));
+      await for (final f in carpeta.list()) {
+        if (f is File && (await f.lastModified()).isBefore(limite)) await f.delete();
+      }
+    } catch (_) {
+      // No es importante: se intenta la próxima vez.
+    }
+  }
+
   // ------------------------------------------------------------ ayudantes
 
   Future<Directory> _carpetaEvidencias() async {

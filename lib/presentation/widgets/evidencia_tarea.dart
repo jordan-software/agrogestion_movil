@@ -275,12 +275,15 @@ class MiniaturaEvidencia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<String?>(
-      future: token,
+    // Si la foto se tomó en este celular, se usa su copia (igual con o sin internet)
+    return FutureBuilder<(String?, File?)>(
+      future: Future.wait([token, EvidenciasService.copiaLocal(foto.uuid)])
+          .then((r) => (r[0] as String?, r[1] as File?)),
       builder: (context, snap) {
-        final t = snap.data;
+        final t = snap.data?.$1;
+        final copia = snap.data?.$2;
         return _Marco(
-          onTap: () => _ver(context, t),
+          onTap: () => copia != null ? _verCopia(context, copia) : _ver(context, t),
           onQuitar: onQuitar,
           borde: foto.oculta ? AppColors.error : AppColors.borde,
           insignia: foto.oculta
@@ -288,15 +291,30 @@ class MiniaturaEvidencia extends StatelessWidget {
               : const Icon(Icons.cloud_done, size: 14, color: AppColors.secondaryDark),
           child: snap.connectionState != ConnectionState.done
               ? const SizedBox.shrink()
-              : Image.network(
-                  foto.urlMiniaturaCompleta,
-                  headers: _cabeceras(t),
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      const Icon(Icons.image_not_supported_outlined, color: AppColors.textoSecundario),
-                ),
+              : copia != null
+                  ? Image.file(copia, fit: BoxFit.cover, cacheWidth: 200)
+                  : Image.network(
+                      foto.urlMiniaturaCompleta,
+                      headers: _cabeceras(t),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.image_not_supported_outlined,
+                        color: AppColors.textoSecundario,
+                      ),
+                    ),
         );
       },
+    );
+  }
+
+  void _verCopia(BuildContext context, File copia) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        clipBehavior: Clip.antiAlias,
+        child: InteractiveViewer(child: Image.file(copia, fit: BoxFit.contain)),
+      ),
     );
   }
 }

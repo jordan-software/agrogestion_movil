@@ -160,6 +160,7 @@ class Tarea {
     this.fotos = const [],
     this.fotosLocales = 0,
     this.ultimoRegistroUuid,
+    this.ultimosPorPlanta = const {},
   });
 
   final int id;
@@ -215,6 +216,10 @@ class Tarea {
 
   /// v14: si la tarea marca plantas, cada foto va con el registro de su planta (máximo 2).
   static const maxFotosPorPlanta = 2;
+
+  /// Último registro en la nube de cada planta (JSON del ERP: id, uuid, estado y sus
+  /// columnas). Sirve para editar otra planta desde el mapa sin volver al historial.
+  final Map<int, Map<dynamic, dynamic>> ultimosPorPlanta;
 
   static const maxFotos = 5;
 
@@ -351,6 +356,7 @@ class Tarea {
       fotos: fotos,
       fotosLocales: fotosLocales ?? this.fotosLocales,
       ultimoRegistroUuid: ultimoRegistroUuid ?? this.ultimoRegistroUuid,
+      ultimosPorPlanta: ultimosPorPlanta,
     );
   }
 
@@ -426,6 +432,10 @@ class Tarea {
           fotos.where((f) => !f.oculta).length,
       fotos: fotos,
       ultimoRegistroUuid: ultimoUuid,
+      ultimosPorPlanta: {
+        for (final e in ultimos.entries)
+          if (e.key != 0) e.key: e.value,
+      },
     );
   }
 

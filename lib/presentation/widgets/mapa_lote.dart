@@ -16,6 +16,7 @@ class MapaLote extends StatefulWidget {
     this.seleccionada,
     this.onElegir,
     this.onCargado,
+    this.elegibles,
   });
 
   final Tarea tarea;
@@ -27,6 +28,10 @@ class MapaLote extends StatefulWidget {
   /// Avisa si hay mapa para dibujar (false = lote sin filas/columnas o sin datos:
   /// el formulario vuelve a mostrar la lista de plantas).
   final ValueChanged<bool>? onCargado;
+
+  /// Plantas que se pueden tocar (al editar: las ya registradas que aún se pueden corregir).
+  /// null = las que faltan por registrar.
+  final Set<int>? elegibles;
 
   @override
   State<MapaLote> createState() => _MapaLoteState();
@@ -65,6 +70,7 @@ class _MapaLoteState extends State<MapaLote> {
           plantas: ubicadas,
           seleccionada: widget.seleccionada,
           onElegir: widget.onElegir,
+          elegibles: widget.elegibles,
         );
       },
     );
@@ -79,12 +85,14 @@ class _Cuadricula extends StatelessWidget {
     required this.plantas,
     required this.seleccionada,
     required this.onElegir,
+    this.elegibles,
   });
 
   final Tarea tarea;
   final List<PlantaMapa> plantas;
   final int? seleccionada;
   final ValueChanged<int>? onElegir;
+  final Set<int>? elegibles;
 
   /// Color fuerte de la etapa (la de Cosecha usa el fondo, que es el verde oscuro).
   /// Las actividades sin etapa propia (Poda, Embolsado…) usan el verde del sistema:
@@ -150,9 +158,11 @@ class _Cuadricula extends StatelessWidget {
           ),
           if (onElegir != null) ...[
             const SizedBox(height: 4),
-            const Text(
-              'Toca una planta resaltada para elegirla.',
-              style: TextStyle(fontSize: 12, color: AppColors.textoSecundario),
+            Text(
+              elegibles != null
+                  ? 'Toca otra planta registrada (✓) para editar su registro.'
+                  : 'Toca una planta resaltada para elegirla.',
+              style: const TextStyle(fontSize: 12, color: AppColors.textoSecundario),
             ),
           ],
           const SizedBox(height: 10),
@@ -232,11 +242,15 @@ class _Cuadricula extends StatelessWidget {
     if (p == null) return SizedBox(width: lado, height: lado); // hueco
     final estado = _estado(p);
     final elegible = onElegir != null &&
-        (estado == _Estado.pendiente || estado == _Estado.anulada);
+        (elegibles != null
+            ? elegibles!.contains(p.id)
+            : estado == _Estado.pendiente || estado == _Estado.anulada);
     final elegida = p.id == seleccionada;
 
     // Con una planta elegida, las demás por registrar se atenúan para que resalte
-    final atenuada = seleccionada != null && !elegida && estado == _Estado.pendiente;
+    final atenuada = seleccionada != null &&
+        !elegida &&
+        (elegibles != null ? elegibles!.contains(p.id) : estado == _Estado.pendiente);
 
     return Tooltip(
       message: p.codigo,
