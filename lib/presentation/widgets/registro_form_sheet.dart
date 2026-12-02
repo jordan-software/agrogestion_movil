@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/conectividad.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/models/campo_formulario.dart';
 import '../../data/models/foto_evidencia.dart';
@@ -19,6 +20,7 @@ import '../../data/services/sincronizacion_service.dart';
 import 'campo_texto.dart';
 import 'etapa_chip.dart';
 import 'evidencia_tarea.dart';
+import 'mapa_lote.dart';
 
 /// Formulario (modal inferior) para registrar el resultado de una tarea.
 /// Los campos vienen del ERP (tipos_tarea_campos) dentro de cada tarea.
@@ -85,11 +87,17 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
   final Set<String> _fotosSesion = {};
 
   /// Fotos ya subidas que siguen en pantalla (al editar se pueden borrar).
-  late List<FotoEvidencia> _subidas = _tarea.fotos.where((f) => !f.oculta).toList();
+  /// - Tarea con plantas: las fotos de ESTA planta (al editar, las de su registro).
+  /// - Tarea de todo el lote: las de la tarea.
+  /// (El estudiante solo agrega fotos: ocultarlas o borrarlas lo hace el docente.)
+  late final List<FotoEvidencia> _subidas = _tarea.fotos
+      .where((f) => !f.oculta)
+      .where((f) => !_porPlanta || (_editando && f.registroId == _edicion!.id))
+      .toList();
+
 
   /// Al editar: cómo estaba el formulario al abrirlo (para saber si hubo cambios).
   String? _inicial;
-  bool _borroFotos = false;
 
   /// Fotos de esta tarea que siguen en el celular (borradores de este formulario + en cola).
   int _fotosEnCola = 0;
@@ -97,6 +105,9 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
 
   int? _plantaId;
   bool _errorPlanta = false;
+
+  /// ¿Se pudo dibujar el mapa del lote? null = cargando · false = se usa la lista de plantas.
+  bool? _hayMapa;
   bool _guardando = false;
   String? _error;
 
@@ -195,7 +206,7 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
   double _redondear(double valor) => (valor * 100).round() / 100;
 
   bool get _hayCambios => _editando
-      ? _huella() != _inicial || _fotosSesion.isNotEmpty || _borroFotos
+      ? _huella() != _inicial || _fotosSesion.isNotEmpty
       : _controles.values.any((c) => c.text.trim().isNotEmpty) ||
       _opciones.values.any((v) => v != null) ||
       _fechas.values.any((v) => v != null) ||
@@ -205,7 +216,15 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
       (_tarea.plantas.length > 1 && _plantaId != null);
 
   /// Fotos que ya cuentan: subidas al ERP + las que esperan en el celular.
-  int get _fotosTotales => _subidas.length + _fotosEnCola;
+  int get _fotosTotales =>
+      _tarea.fotos.where((f) => !f.oculta).length + _fotosEnCola;
+
+  /// v14: si la tarea marca plantas, cada foto va con el registro de su planta (máximo 2).
+  bool get _porPlanta => _tarea.requiereSeleccionPlanta;
+
+  /// Registro al que se cuelgan las fotos: al editar se conserva el uuid original
+  /// (el servidor corrige ese mismo registro).
+  String get _uuidFotos => _edicion?.uuid ?? _uuid;
 
   /// Este registro deja la tarea completa (última planta, tarea de todo el lote, o una edición).
   bool get _completaLaTarea =>
@@ -270,11 +289,15 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
     final descartar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('¿Descartar registro?'),
+        title: Text(_editando ? '¿Descartar los cambios?' : '¿Descartar registro?'),
         content: Text(
-          _fotosSesion.isEmpty
-              ? 'Los datos que ingresaste no se guardarán.'
-              : 'Los datos y las fotos que tomaste no se guardarán.',
+          _editando
+              ? (_fotosSesion.isEmpty
+                  ? 'El registro quedará como estaba antes de editarlo.'
+                  : 'El registro quedará como estaba y las fotos nuevas se borrarán.')
+              : (_fotosSesion.isEmpty
+                  ? 'Los datos que ingresaste no se guardarán.'
+                  : 'Los datos y las fotos que tomaste no se guardarán.'),
         ),
         actions: [
           TextButton(
@@ -301,7 +324,11 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
   Future<void> _tomarFoto() async {
     try {
       // Borrador: no se sube hasta que se guarde el registro
-      final uuid = await _evidencias.tomar(tareaId: _tarea.id, borrador: true);
+      final uuid = await _evidencias.tomar(
+        tareaId: _tarea.id,
+        registroUuid: _porPlanta ? _uuidFotos : null,
+        borrador: true,
+      );
       if (uuid != null && mounted) setState(() => _fotosSesion.add(uuid));
     } on PlatformException catch (e) {
       if (mounted) {
@@ -311,43 +338,6 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
       }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.mensaje);
-    }
-  }
-
-  /// Edición: borra una foto ya subida (el ERP no deja si la tarea está finalizada).
-  Future<void> _borrarSubida(FotoEvidencia foto) async {
-    final borrar = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('¿Borrar esta foto?'),
-        content: const Text('Ya está en la nube. Se borrará para el docente también.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Borrar'),
-          ),
-        ],
-      ),
-    );
-    if (borrar != true) return;
-    try {
-      await _evidencias.borrarSubida(foto.id);
-      if (!mounted) return;
-      setState(() {
-        _subidas = _subidas.where((f) => f.id != foto.id).toList();
-        _borroFotos = true;
-        _error = null;
-      });
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.sinConexion
-          ? 'Para borrar una foto ya enviada necesitas conexión a internet.'
-          : e.statusCode == 409
-              ? 'La tarea ya está finalizada: esta foto ya no se puede borrar. '
-                  'Puedes agregar otra; si está mal, pídele al docente que la oculte.'
-              : e.mensaje);
     }
   }
 
@@ -390,8 +380,13 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
       return;
     }
 
+    // Confirmación antes de guardar / actualizar
+    if (!await _confirmarGuardado()) return;
+
+    final editaLocal = _edicion?.local == true;
     final registro = RegistroRequest(
-      uuid: _uuid,
+      // Si se corrige un registro que sigue en el celular, se conserva su uuid
+      uuid: editaLocal ? _edicion!.uuid! : _uuid,
       tareaId: _tarea.id,
       plantaId: _tarea.requiereSeleccionPlanta ? _plantaId : null, // sin planta = todo el lote
       // hora real, no editable (al editar se conserva el día en que se hizo)
@@ -402,19 +397,77 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
 
     setState(() => _guardando = true);
     try {
-      // Las fotos del formulario pasan a la cola y suben ANTES que el registro: así, con la
-      // última planta, el ERP ya las tiene y la tarea se finaliza al momento (sin señal, quedan en cola).
-      await _evidencias.confirmar(_fotosSesion);
-      _fotosSesion.clear(); // ya no son borradores: si algo falla, no se borran al cancelar
-      if (_fotosEnCola > 0) await SincronizacionService.instancia.sincronizar();
-
-      final resultado = await _registrosService.crear(registro);
-      if (mounted) Navigator.of(context).pop(resultado);
+      final nuevas = _fotosSesion.length;
+      final ResultadoRegistro resultado;
+      if (editaLocal) {
+        // Aún no se envía: se cambian sus datos en la cola (mismo uuid) y sube después
+        await AppDatabase.instancia.registrosPendientesDao
+            .actualizarValores(registro.uuid, registro.valores);
+        await _evidencias.confirmar(_fotosSesion);
+        _fotosSesion.clear();
+        resultado = ResultadoRegistro(
+          finalizada: false,
+          fueraDePlazo: false,
+          registro: registro,
+          guardadoLocal: true,
+        );
+        unawaited(SincronizacionService.instancia.sincronizar());
+      } else if (_porPlanta) {
+        // Foto por planta: va con su registro, así que primero el registro y luego las fotos
+        // (después de subirlas se finaliza la tarea si ya está completa).
+        resultado = await _registrosService.crear(registro);
+        await _evidencias.confirmar(_fotosSesion);
+        _fotosSesion.clear();
+        if (nuevas > 0 && !resultado.guardadoLocal) await SincronizacionService.instancia.sincronizar();
+      } else {
+        // Todo el lote: las fotos suben ANTES que el registro; así, al registrar, el ERP
+        // ya las tiene y la tarea se finaliza al momento (sin señal, quedan en cola).
+        await _evidencias.confirmar(_fotosSesion);
+        _fotosSesion.clear(); // ya no son borradores: si algo falla, no se borran al cancelar
+        if (_fotosEnCola > 0) await SincronizacionService.instancia.sincronizar();
+        resultado = await _registrosService.crear(registro);
+      }
+      if (mounted) Navigator.of(context).pop(resultado.conFotosNuevas(nuevas));
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.mensaje);
     } finally {
       if (mounted) setState(() => _guardando = false);
     }
+  }
+
+  /// «¿Guardar registro?» / «¿Actualizar registro?» con un resumen de lo que se envía.
+  Future<bool> _confirmarGuardado() async {
+    final hayRed = await Conectividad.hayRed();
+    if (!mounted) return false;
+    final planta = _editando
+        ? _edicion!.plantaCodigo
+        : _tarea.plantas.where((p) => p.id == _plantaId).firstOrNull?.codigo;
+    final fotos = _fotosSesion.length;
+    final detalle = [
+      planta == null ? 'Todo el lote · ${_tarea.loteNombre}' : 'Planta $planta',
+      if (fotos > 0) fotos == 1 ? '1 foto nueva' : '$fotos fotos nuevas',
+      if (_completaLaTarea && !_editando) 'Con este registro se completa la tarea',
+    ].join('\n');
+    final envio = hayRed && _edicion?.local != true
+        ? 'Se enviará ahora a la nube.'
+        : 'Sin conexión: quedará guardado en el celular y se enviará automáticamente.';
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_editando ? '¿Actualizar registro?' : '¿Guardar registro?'),
+        content: Text('${_tarea.tipoTarea}\n$detalle\n\n$envio'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Revisar')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            child: Text(_editando ? 'Actualizar' : 'Guardar'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   // ------------------------------------------------------------ validaciones
@@ -460,6 +513,21 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
                       children: [
                         const TituloSeccion('Ubicación'),
                         _ubicacion(),
+                        // Mapa del lote: a dónde ir y cuáles faltan (tocar una planta la elige)
+                        if (_tarea.requiereSeleccionPlanta && !_editando) ...[
+                          const SizedBox(height: 12),
+                          MapaLote(
+                            tarea: _tarea,
+                            seleccionada: _plantaId,
+                            onElegir: _tarea.plantas.length > 1
+                                ? (id) => setState(() {
+                                      _plantaId = id;
+                                      _errorPlanta = false;
+                                    })
+                                : null,
+                            onCargado: (hay) => setState(() => _hayMapa = hay),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         _fechaAutomatica(),
                         if (_tarea.vencida) ...[
@@ -486,7 +554,10 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
                           onTomarFoto: _tomarFoto,
                           onQuitarFoto: _quitarFoto,
                           subidas: _subidas,
-                          onBorrarSubida: _editando ? _borrarSubida : null,
+                          registroUuid: _porPlanta ? _uuidFotos : null,
+                          maximo: _porPlanta ? Tarea.maxFotosPorPlanta : Tarea.maxFotos,
+                          fotosTarea: _fotosTotales,
+                          completaTarea: _completaLaTarea,
                         ),
                       ],
                     ),
@@ -629,11 +700,72 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
       );
     }
 
+    final avance = Padding(
+      padding: const EdgeInsets.only(left: 12, top: 6),
+      child: Text(
+        '${_tarea.registradas} de ${_tarea.totalPlantas} plantas registradas · ${_tarea.loteNombre}',
+        style: const TextStyle(fontSize: 12, color: AppColors.textoSecundario),
+      ),
+    );
+
+    // Con mapa: la planta se elige tocándola en el mapa; aquí solo se muestra cuál es
+    if (_hayMapa != false) {
+      final elegida = _tarea.plantas.where((p) => p.id == _plantaId).firstOrNull;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (elegida != null)
+            _cajaUbicacion(Icons.park_outlined, 'Planta ${elegida.codigo} · ${_tarea.loteNombre}')
+          else
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _errorPlanta ? AppColors.error : AppColors.borde,
+                  width: _errorPlanta ? 1.5 : 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.touch_app_outlined,
+                    size: 20,
+                    color: _errorPlanta ? AppColors.error : AppColors.textoSecundario,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Planta * · elígela tocándola en el mapa',
+                      style: TextStyle(
+                        color: _errorPlanta ? AppColors.error : AppColors.textoSecundario,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (_errorPlanta)
+            const Padding(
+              padding: EdgeInsets.only(left: 12, top: 6),
+              child: Text(
+                'Toca en el mapa la planta que trabajaste',
+                style: TextStyle(color: AppColors.error, fontSize: 12),
+              ),
+            ),
+          avance,
+        ],
+      );
+    }
+
+    // Sin mapa (lote sin filas/columnas o sin datos guardados): lista de plantas
     return LayoutBuilder(
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           DropdownMenu<int>(
+            key: ValueKey(_plantaId),
             width: constraints.maxWidth,
             initialSelection: _plantaId,
             label: const Text('Planta *'),
@@ -665,13 +797,7 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
                 style: TextStyle(color: AppColors.error, fontSize: 12),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.only(left: 12, top: 6),
-            child: Text(
-              '${_tarea.registradas} de ${_tarea.totalPlantas} plantas registradas · ${_tarea.loteNombre}',
-              style: const TextStyle(fontSize: 12, color: AppColors.textoSecundario),
-            ),
-          ),
+          avance,
         ],
       ),
     );

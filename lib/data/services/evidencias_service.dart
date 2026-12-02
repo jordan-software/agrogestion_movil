@@ -89,9 +89,6 @@ class EvidenciasService {
   /// El estudiante quita una foto que todavía no se subió.
   Future<void> quitar(String uuid) => _dao.eliminar(uuid);
 
-  /// Borra una foto ya subida (solo su autor; el ERP no deja si la tarea está finalizada).
-  Future<void> borrarSubida(int id) => _erp.delete('${ApiConfig.evidencias}/$id');
-
   /// Se guardó el registro: las fotos del formulario pasan a la cola de subida.
   Future<void> confirmar(Iterable<String> uuids) => _dao.confirmarBorradores(uuids);
 

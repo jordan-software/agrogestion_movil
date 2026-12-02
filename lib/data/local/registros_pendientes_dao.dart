@@ -29,6 +29,19 @@ class RegistrosPendientesDao extends DatabaseAccessor<AppDatabase>
     );
   }
 
+  /// El estudiante corrigió un registro que aún no se envía: se cambian sus datos
+  /// (mismo uuid) y vuelve a la cola, aunque el servidor lo hubiera rechazado.
+  Future<void> actualizarValores(String uuid, Map<String, Object> valores) {
+    return (update(registrosPendientes)..where((t) => t.uuid.equals(uuid))).write(
+      RegistrosPendientesCompanion(
+        valores: Value(jsonEncode(valores)),
+        estado: const Value('PENDIENTE'),
+        intentos: const Value(0),
+        ultimoError: const Value(null),
+      ),
+    );
+  }
+
   /// Registros locales, del más antiguo al más nuevo (así se suben en orden).
   Future<List<RegistroPendienteFila>> listar({String? estado}) {
     final consulta = select(registrosPendientes)

@@ -9,8 +9,12 @@ import '../../data/models/foto_evidencia.dart';
 import '../../data/models/tarea.dart';
 import '../../data/services/evidencias_service.dart';
 
-/// Fotos de evidencia de la tarea (v13): contador «Fotos: N de M», miniaturas
-/// (subidas y en el celular), fotos ocultadas por el docente y botón «Tomar foto».
+/// Fotos de evidencia (v13/v14): contador, miniaturas (subidas y en el celular),
+/// fotos ocultadas por el docente y botón «Tomar foto».
+///
+/// - Tarea de todo el lote: fotos de la tarea, hasta 5.
+/// - Tarea con plantas ([registroUuid] != null): fotos de ESA planta, hasta 2;
+///   el mínimo se sigue contando por tarea ([fotosTarea]).
 class EvidenciaTarea extends StatefulWidget {
   const EvidenciaTarea({
     super.key,
@@ -18,7 +22,10 @@ class EvidenciaTarea extends StatefulWidget {
     required this.onTomarFoto,
     required this.onQuitarFoto,
     this.subidas,
-    this.onBorrarSubida,
+    this.registroUuid,
+    this.maximo = Tarea.maxFotos,
+    this.fotosTarea,
+    this.completaTarea = true,
   });
 
   final Tarea tarea;
@@ -28,8 +35,18 @@ class EvidenciaTarea extends StatefulWidget {
   /// Al editar: fotos ya subidas que siguen en pantalla (si no, las de la tarea).
   final List<FotoEvidencia>? subidas;
 
-  /// Al editar: borrar una foto ya subida (null = no se muestra la X).
-  final ValueChanged<FotoEvidencia>? onBorrarSubida;
+
+  /// Foto por planta: uuid del registro de esa planta (solo se muestran sus fotos).
+  final String? registroUuid;
+
+  /// Máximo de fotos en este recuadro (5 por tarea · 2 por planta).
+  final int maximo;
+
+  /// Fotos que ya tiene toda la tarea (para el mínimo). null = las del recuadro.
+  final int? fotosTarea;
+
+  /// Este registro completa la tarea: si falta el mínimo, se avisa.
+  final bool completaTarea;
 
   @override
   State<EvidenciaTarea> createState() => _EvidenciaTareaState();
@@ -57,18 +74,30 @@ class _EvidenciaTareaState extends State<EvidenciaTarea> {
   Widget build(BuildContext context) {
     final tarea = widget.tarea;
     final subidas = (widget.subidas ?? tarea.fotos).where((f) => !f.oculta).toList();
+    final porPlanta = widget.registroUuid != null;
 
     return StreamBuilder<List<FotoPendienteFila>>(
       stream: _locales,
       builder: (context, snap) {
-        final locales = snap.data ?? const <FotoPendienteFila>[];
+        final locales = (snap.data ?? const <FotoPendienteFila>[])
+            .where((f) => !porPlanta || f.registroUuid == widget.registroUuid)
+            .toList();
         final borradores = locales.where((f) => f.estado == 'BORRADOR').length;
         final enCola = locales.where((f) => f.estado == 'PENDIENTE').length;
         final rechazadas = locales.where((f) => f.estado == 'ERROR').toList();
         final total = subidas.length + enCola + borradores;
-        final cumple = total >= tarea.fotosMinimas;
-        final puedeTomar = tarea.estado != 'FINALIZADA' && total < Tarea.maxFotos;
+        final deTarea = widget.fotosTarea ?? total;
+        final faltan = tarea.fotosMinimas - deTarea;
+        final cumple = faltan <= 0;
+        final puedeTomar = total < widget.maximo;
         final color = !tarea.pideFotos || cumple ? AppColors.secondaryDark : AppColors.tertiary;
+
+        final titulo = porPlanta ? 'Fotos de esta planta' : 'Evidencia de la tarea';
+        final contador = porPlanta
+            ? '$total de ${widget.maximo} (opcional)'
+            : tarea.pideFotos
+                ? 'Fotos: $total de ${tarea.fotosMinimas}'
+                : 'Fotos: $total (opcional)';
 
         return Container(
           width: double.infinity,
@@ -85,25 +114,39 @@ class _EvidenciaTareaState extends State<EvidenciaTarea> {
                 children: [
                   Icon(cumple ? Icons.photo_camera : Icons.photo_camera_outlined, size: 18, color: color),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Evidencia de la tarea',
-                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                      titulo,
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                     ),
                   ),
                   Text(
-                    tarea.pideFotos
-                        ? 'Fotos: $total de ${tarea.fotosMinimas}'
-                        : 'Fotos: $total (opcional)',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color),
+                    contador,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: porPlanta ? AppColors.textoSecundario : color,
+                    ),
                   ),
                 ],
               ),
-              if (tarea.pideFotos && !cumple) ...[
+              // Por planta: cómo va el mínimo de toda la tarea
+              if (porPlanta && tarea.pideFotos) ...[
                 const SizedBox(height: 4),
                 Text(
-                  'Toma ${tarea.fotosMinimas - total == 1 ? 'una foto' : '${tarea.fotosMinimas - total} fotos'} '
-                  'que muestre${tarea.fotosMinimas - total == 1 ? '' : 'n'} el trabajo hecho para completar la tarea.',
+                  'La tarea tiene $deTarea de ${tarea.fotosMinimas} '
+                  '${tarea.fotosMinimas == 1 ? 'foto obligatoria' : 'fotos obligatorias'}.',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color),
+                ),
+              ],
+              if (tarea.pideFotos && !cumple && widget.completaTarea) ...[
+                const SizedBox(height: 4),
+                Text(
+                  porPlanta
+                      ? 'Con esta planta se completa la tarea: toma '
+                          '${faltan == 1 ? 'una foto' : '$faltan fotos'} para poder guardar.'
+                      : 'Toma ${faltan == 1 ? 'una foto' : '$faltan fotos'} '
+                          'que muestre${faltan == 1 ? '' : 'n'} el trabajo hecho para completar la tarea.',
                   style: const TextStyle(fontSize: 12.5, color: AppColors.textoSecundario),
                 ),
               ],
@@ -118,10 +161,13 @@ class _EvidenciaTareaState extends State<EvidenciaTarea> {
                         MiniaturaEvidencia(
                           foto: f,
                           token: _token,
-                          onQuitar: widget.onBorrarSubida == null ? null : () => widget.onBorrarSubida!(f),
                         ),
                       for (final f in locales)
-                        _MiniaturaLocal(foto: f, onQuitar: () => widget.onQuitarFoto(f.uuid)),
+                        MiniaturaLocal(
+                          foto: f,
+                          // solo se quitan las que aún no se envían (las tomadas en este formulario o en cola)
+                          onQuitar: () => widget.onQuitarFoto(f.uuid),
+                        ),
                     ],
                   ),
                 ),
@@ -134,7 +180,9 @@ class _EvidenciaTareaState extends State<EvidenciaTarea> {
                   texto: 'Foto rechazada: ${f.ultimoError ?? 'error del servidor'}. Quítala y toma otra.',
                 ),
               ],
-              for (final f in tarea.fotosOcultas) ...[
+              // (por planta, las ocultas se ven en la tarjeta y en el historial)
+              if (!porPlanta)
+                for (final f in tarea.fotosOcultas) ...[
                 const SizedBox(height: 6),
                 _Nota(
                   icono: Icons.visibility_off_outlined,
@@ -160,6 +208,14 @@ class _EvidenciaTareaState extends State<EvidenciaTarea> {
                   texto: enCola == 1
                       ? '1 foto en el celular · se enviará automáticamente'
                       : '$enCola fotos en el celular · se enviarán automáticamente',
+                ),
+              ],
+              if (!puedeTomar && porPlanta) ...[
+                const SizedBox(height: 6),
+                const _Nota(
+                  icono: Icons.info_outline,
+                  color: AppColors.textoSecundario,
+                  texto: 'Esta planta ya tiene 2 fotos (máximo).',
                 ),
               ],
               if (puedeTomar) ...[
@@ -246,11 +302,11 @@ class MiniaturaEvidencia extends StatelessWidget {
 }
 
 /// Foto que sigue en el celular: se puede quitar antes de que se suba.
-class _MiniaturaLocal extends StatelessWidget {
-  const _MiniaturaLocal({required this.foto, required this.onQuitar});
+class MiniaturaLocal extends StatelessWidget {
+  const MiniaturaLocal({super.key, required this.foto, this.onQuitar});
 
   final FotoPendienteFila foto;
-  final VoidCallback onQuitar;
+  final VoidCallback? onQuitar;
 
   @override
   Widget build(BuildContext context) {

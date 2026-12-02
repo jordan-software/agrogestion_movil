@@ -13,6 +13,7 @@ class ResultadoRegistro {
     required this.registro,
     this.guardadoLocal = false,
     this.fotosFaltantes = 0,
+    this.fotosNuevas = 0,
   });
 
   final bool finalizada; // la tarea quedó FINALIZADA
@@ -20,6 +21,16 @@ class ResultadoRegistro {
   final RegistroRequest registro; // lo que se envió (planta, insumos...)
   final bool guardadoLocal; // sin conexión: quedó en el celular
   final int fotosFaltantes; // v13: el ERP no finalizó porque faltan fotos de evidencia
+  final int fotosNuevas; // fotos tomadas en el formulario (subidas o en cola)
+
+  ResultadoRegistro conFotosNuevas(int cantidad) => ResultadoRegistro(
+        finalizada: finalizada,
+        fueraDePlazo: fueraDePlazo,
+        registro: registro,
+        guardadoLocal: guardadoLocal,
+        fotosFaltantes: fotosFaltantes,
+        fotosNuevas: cantidad,
+      );
 }
 
 class RegistrosService {

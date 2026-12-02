@@ -159,6 +159,7 @@ class Tarea {
     this.fotosVisibles = 0,
     this.fotos = const [],
     this.fotosLocales = 0,
+    this.ultimoRegistroUuid,
   });
 
   final int id;
@@ -207,6 +208,13 @@ class Tarea {
 
   /// Fotos tomadas que siguen en el celular sin subir.
   final int fotosLocales;
+
+  /// uuid del último registro vigente (no anulado): si la tarea marca plantas,
+  /// la foto que se toma desde la tarjeta se cuelga de él (v14: foto por planta).
+  final String? ultimoRegistroUuid;
+
+  /// v14: si la tarea marca plantas, cada foto va con el registro de su planta (máximo 2).
+  static const maxFotosPorPlanta = 2;
 
   static const maxFotos = 5;
 
@@ -281,6 +289,7 @@ class Tarea {
     required bool fueraDePlazo,
     bool local = false,
     int? plantaId,
+    String? registroUuid,
     List<InsumoUsado> insumosUsados = const [],
   }) {
     final usados = {for (final i in insumosUsados) i.insumoId: i.cantidadUsada};
@@ -295,6 +304,7 @@ class Tarea {
           .toList(),
       fueraDePlazo: this.fueraDePlazo || fueraDePlazo,
       pendientesSync: pendientesSync + (local ? 1 : 0),
+      ultimoRegistroUuid: registroUuid ?? ultimoRegistroUuid,
     );
   }
 
@@ -310,6 +320,7 @@ class Tarea {
     List<InsumoTarea>? insumos,
     bool? fueraDePlazo,
     int? pendientesSync,
+    String? ultimoRegistroUuid,
   }) {
     return Tarea(
       id: id,
@@ -339,6 +350,7 @@ class Tarea {
       fotosVisibles: fotosVisibles,
       fotos: fotos,
       fotosLocales: fotosLocales ?? this.fotosLocales,
+      ultimoRegistroUuid: ultimoRegistroUuid ?? this.ultimoRegistroUuid,
     );
   }
 
@@ -369,6 +381,11 @@ class Tarea {
         registradas.add(clave);
       }
     });
+
+    // Último registro vigente (mayor id, no anulado) → la foto de la tarjeta va con él
+    final vigentes = ultimos.values.where((r) => r['estado'] != 'ANULADO').toList()
+      ..sort((a, b) => ((a['id'] as num?)?.toInt() ?? 0).compareTo((b['id'] as num?)?.toInt() ?? 0));
+    final ultimoUuid = vigentes.isEmpty ? null : vigentes.last['uuid']?.toString();
 
     final inicio = _fecha(json['fecha_inicio']);
     final fotos = ((json['fotos'] as List<dynamic>?) ?? const [])
@@ -408,6 +425,7 @@ class Tarea {
       fotosVisibles: (json['fotos_visibles'] as num?)?.toInt() ??
           fotos.where((f) => !f.oculta).length,
       fotos: fotos,
+      ultimoRegistroUuid: ultimoUuid,
     );
   }
 

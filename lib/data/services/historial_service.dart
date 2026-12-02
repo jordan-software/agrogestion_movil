@@ -146,6 +146,7 @@ class HistorialService {
           loteCodigo: t?.loteNombre ?? '',
           loteNombre: '',
           plantaCodigo: planta,
+          plantaId: f.plantaId,
           datos: t == null ? const [] : _datosLocales(t, f.valoresMapa),
           mensajeError: f.conError ? f.ultimoError : null,
         ),
@@ -174,6 +175,8 @@ class HistorialService {
         etiqueta: campo.etiqueta,
         valor: texto,
         unidad: campo.unidad,
+        clave: campo.campo, // para poder editarlo
+        crudo: '$valor',
       ));
     }
 
@@ -184,6 +187,8 @@ class HistorialService {
         etiqueta: 'Observaciones',
         valor: '$observaciones',
         esLargo: true,
+        clave: 'observaciones',
+        crudo: '$observaciones',
       ));
     }
     return datos;

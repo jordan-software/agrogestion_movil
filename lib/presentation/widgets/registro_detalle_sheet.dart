@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/database/app_database.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/models/registro_historial.dart';
 import '../../data/services/evidencias_service.dart';
@@ -146,14 +147,8 @@ class RegistroDetalleSheet extends StatelessWidget {
                     ),
 
                   // Fotos de evidencia de la tarea (v13)
-                  if (r.fotos.isNotEmpty || r.fotosMinimas > 0) ...[
-                    _Seccion(
-                      r.fotosMinimas > 0
-                          ? 'Fotos de evidencia (${r.fotos.where((f) => !f.oculta).length} de ${r.fotosMinimas})'
-                          : 'Fotos de evidencia',
-                    ),
-                    _GaleriaFotos(registro: r),
-                  ],
+                  const _Seccion('Fotos de evidencia'),
+                  _GaleriaFotos(registro: r),
 
                   // Fechas
                   const _Seccion('Fechas'),
@@ -466,7 +461,10 @@ class _Aviso extends StatelessWidget {
   }
 }
 
-/// Miniaturas de las fotos de la tarea (se tocan para verlas en grande).
+/// Fotos del registro: las ya subidas (se tocan para verlas en grande) y las que
+/// siguen en el celular esperando conexión.
+/// - Registro de una planta: sus fotos + las generales de la tarea.
+/// - Registro de todo el lote: las fotos de la tarea.
 class _GaleriaFotos extends StatefulWidget {
   const _GaleriaFotos({required this.registro});
 
@@ -478,36 +476,69 @@ class _GaleriaFotos extends StatefulWidget {
 
 class _GaleriaFotosState extends State<_GaleriaFotos> {
   late final Future<String?> _token = EvidenciasService().token();
+  late final Stream<List<FotoPendienteFila>> _locales =
+      AppDatabase.instancia.fotosPendientesDao.vigilarDeTarea(widget.registro.tareaId);
 
   @override
   Widget build(BuildContext context) {
     final r = widget.registro;
-    if (r.fotos.isEmpty) {
-      return const Text(
-        'Esta tarea todavía no tiene fotos.',
-        style: TextStyle(color: AppColors.textoSecundario),
-      );
-    }
-    final ocultas = r.fotos.where((f) => f.oculta).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          height: 72,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [for (final f in r.fotos) MiniaturaEvidencia(foto: f, token: _token)],
-          ),
-        ),
-        for (final f in ocultas)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              'El docente ocultó una foto: ${f.motivoOcultar ?? 'sin motivo indicado'}',
-              style: const TextStyle(fontSize: 12.5, color: AppColors.error),
+    final dePlanta = r.plantaCodigo != null;
+    final subidas = r.fotos
+        .where((f) => !dePlanta || f.registroId == null || f.registroId == r.id)
+        .toList();
+
+    return StreamBuilder<List<FotoPendienteFila>>(
+      stream: _locales,
+      builder: (context, snap) {
+        final locales = (snap.data ?? const <FotoPendienteFila>[])
+            .where((f) => f.estado != 'BORRADOR')
+            .where((f) => dePlanta ? f.registroUuid == r.uuid : f.registroUuid == null)
+            .toList();
+        final visibles = subidas.where((f) => !f.oculta).length;
+
+        if (subidas.isEmpty && locales.isEmpty) {
+          return Text(
+            r.fotosMinimas > 0
+                ? 'Todavía no tiene fotos (la tarea pide ${r.fotosMinimas}).'
+                : 'Sin fotos.',
+            style: const TextStyle(color: AppColors.textoSecundario),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 72,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final f in subidas) MiniaturaEvidencia(foto: f, token: _token),
+                  for (final f in locales) MiniaturaLocal(foto: f),
+                ],
+              ),
             ),
-          ),
-      ],
+            const SizedBox(height: 6),
+            Text(
+              [
+                if (visibles > 0) visibles == 1 ? '1 en la nube' : '$visibles en la nube',
+                if (locales.isNotEmpty)
+                  locales.length == 1
+                      ? '1 en el celular (se enviará automáticamente)'
+                      : '${locales.length} en el celular (se enviarán automáticamente)',
+              ].join(' · '),
+              style: const TextStyle(fontSize: 12.5, color: AppColors.textoSecundario),
+            ),
+            for (final f in subidas.where((f) => f.oculta))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'El docente ocultó una foto: ${f.motivoOcultar ?? 'sin motivo indicado'}',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.error),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -89,7 +89,10 @@ class RegistroHistorial {
   final int fotosMinimas;
 
   /// Se puede editar mientras el docente no lo valide ni lo anule.
-  bool get editable => estado == EstadoEnvio.enviado && id != null && estadoTarea != 'CANCELADA';
+  /// - En la nube: mientras el docente no lo valide ni lo anule.
+  /// - En el celular (sin enviar o rechazado): siempre, se corrige antes de subirlo.
+  bool get editable =>
+      local || (estado == EstadoEnvio.enviado && id != null && estadoTarea != 'CANCELADA');
 
   /// Rechazado: motivo del servidor · Anulado: motivo que escribió el docente.
   final String? mensajeError;

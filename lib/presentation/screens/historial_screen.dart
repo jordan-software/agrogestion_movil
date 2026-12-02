@@ -347,9 +347,11 @@ class _HistorialScreenState extends State<HistorialScreen> {
     final resultado = await RegistroFormSheet.mostrar(context, tarea, edicion: r);
     if (resultado == null || !mounted) return; // canceló
     _avisar(
-      resultado.guardadoLocal
-          ? 'Sin conexión: los cambios quedaron en el celular y se enviarán automáticamente.'
-          : 'Registro actualizado.',
+      r.local
+          ? 'Registro corregido. Se enviará automáticamente.'
+          : resultado.guardadoLocal
+              ? 'Sin conexión: los cambios quedaron en el celular y se enviarán automáticamente.'
+              : 'Registro actualizado.',
       color: AppColors.primary,
     );
     _cargar(silencioso: true);

@@ -183,8 +183,10 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
           fueraDePlazo: fueraDePlazo,
           local: resultado.guardadoLocal,
           plantaId: resultado.registro.plantaId,
+          registroUuid: resultado.registro.uuid,
           insumosUsados: resultado.registro.insumos,
-        ).conFotosLocales(fotosLocales);
+          // las fotos del formulario cuentan aunque ya se hayan subido (la lista se recarga después)
+        ).conFotosLocales(fotosLocales > resultado.fotosNuevas ? fotosLocales : resultado.fotosNuevas);
         return actualizada;
       }).toList();
     });
@@ -208,7 +210,7 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
   String _mensajeGuardado(ResultadoRegistro r, bool fueraDePlazo, Tarea tarea) {
     final completada = tarea.realizada;
     // v13: registró todo, pero falta la foto de evidencia para completar la tarea
-    if (tarea.faltaSoloEvidencia || r.fotosFaltantes > 0) {
+    if (tarea.faltaSoloEvidencia || (r.fotosFaltantes > 0 && r.fotosNuevas == 0)) {
       return r.guardadoLocal
           ? 'Sin conexión: registro guardado en el celular. Toma la foto de evidencia para completar la tarea.'
           : 'Registro guardado. Toma la foto de evidencia para completar la tarea.';
@@ -229,7 +231,11 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
   Future<void> _tomarFoto(Tarea tarea) async {
     final String? uuid;
     try {
-      uuid = await _evidencias.tomar(tareaId: tarea.id);
+      // v14: si la tarea marca plantas, la foto va con el registro (el último vigente)
+      uuid = await _evidencias.tomar(
+        tareaId: tarea.id,
+        registroUuid: tarea.requiereSeleccionPlanta ? tarea.ultimoRegistroUuid : null,
+      );
     } on PlatformException catch (e) {
       _avisar(e.code == 'camera_access_denied'
           ? 'Sin permiso para usar la cámara. Actívalo en los ajustes del celular.'

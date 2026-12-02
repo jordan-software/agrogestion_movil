@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/config/api_config.dart';
 import '../../core/database/app_database.dart';
 import '../../core/network/api_client.dart';
@@ -5,6 +7,7 @@ import '../../core/network/conectividad.dart';
 import '../local/cache_dao.dart';
 import '../local/registros_pendientes_dao.dart';
 import '../models/tarea.dart';
+import 'lotes_service.dart';
 
 /// Tareas asignadas: se leen del ERP agronómico (GET /agronomia/mis-tareas).
 class TareasService {
@@ -30,6 +33,13 @@ class TareasService {
         .map((e) => Tarea.fromJson(e as Map<String, dynamic>))
         .where((t) => t.appRegistro == 'PRODUCCION' && t.estado != 'CANCELADA')
         .toList();
+
+    // Con señal: se guardan los mapas de los lotes para verlos también sin conexión
+    if (desde == null) {
+      unawaited(LotesService().precargar(
+        tareas.where((t) => t.requiereSeleccionPlanta && !t.realizada).map((t) => t.loteId),
+      ));
+    }
 
     return _sumarPendientes(tareas);
   }
@@ -73,6 +83,7 @@ class TareasService {
           fueraDePlazo: _despuesDe(p.fechaRealizacion, t.fechaFin),
           local: true,
           plantaId: p.plantaId,
+          registroUuid: p.uuid,
           insumosUsados: p.insumosUsados,
         );
       }
