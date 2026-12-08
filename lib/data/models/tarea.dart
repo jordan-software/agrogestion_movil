@@ -161,6 +161,9 @@ class Tarea {
     this.fotosLocales = 0,
     this.ultimoRegistroUuid,
     this.ultimosPorPlanta = const {},
+    this.companeros = const [],
+    this.plantasDeCompaneros = const {},
+    this.companerosRegistradas = const {},
   });
 
   final int id;
@@ -223,6 +226,34 @@ class Tarea {
 
   static const maxFotos = 5;
 
+  // ------------------------------------------------------------ tarea en grupo
+
+  /// Compañeros que tienen esta misma actividad (vacío = tarea individual).
+  final List<String> companeros;
+
+  /// Plantas que ya tomó un compañero (id → su nombre). No se pueden registrar ni editar aquí.
+  final Map<int, String> plantasDeCompaneros;
+
+  /// De esas, las que tienen su registro vigente (no anulado): cuentan para el avance del grupo.
+  final Set<int> companerosRegistradas;
+
+  bool get esGrupal => companeros.isNotEmpty;
+
+  /// Nombre del compañero que registró la planta (null = libre o mía).
+  String? deCompanero(int plantaId) =>
+      plantasRegistradas.contains(plantaId) ? null : plantasDeCompaneros[plantaId];
+
+  /// Plantas (o el lote) que registré yo.
+  int get registradasPropias => requiereSeleccionPlanta
+      ? plantas.where((p) => plantasRegistradas.contains(p.id)).length
+      : (registroLote ? 1 : 0);
+
+  /// En grupo solo se termina la tarea de quien registró al menos una planta.
+  bool get participo => !esGrupal || registradasPropias > 0;
+
+  /// El grupo ya registró todas las plantas, pero yo no registré ninguna.
+  bool get grupoSinMi => esGrupal && plantasCompletas && registradasPropias == 0 && estado != 'FINALIZADA';
+
   int get fotosTotales => fotosVisibles + fotosLocales;
 
   int get fotosFaltantes => (fotosMinimas - fotosTotales).clamp(0, maxFotos);
@@ -240,7 +271,7 @@ class Tarea {
 
   /// Ya registró todo, pero le falta la foto de evidencia para terminar.
   bool get faltaSoloEvidencia =>
-      !tieneAnulados && estado != 'FINALIZADA' && plantasCompletas && fotosFaltantes > 0;
+      !tieneAnulados && estado != 'FINALIZADA' && plantasCompletas && participo && fotosFaltantes > 0;
 
   // ------------------------------------------------------------ calculados
 
@@ -250,15 +281,19 @@ class Tarea {
 
   int get totalPlantas => requiereSeleccionPlanta ? plantas.length : 1;
 
+  /// Plantas con registro: las mías y, en grupo, también las de mis compañeros.
   int get registradas => requiereSeleccionPlanta
-      ? plantas.where((p) => plantasRegistradas.contains(p.id)).length
+      ? plantas
+          .where((p) => plantasRegistradas.contains(p.id) || companerosRegistradas.contains(p.id))
+          .length
       : (registroLote ? 1 : 0);
 
   /// Hay registros anulados por corregir (el ERP devolvió la tarea a EN_PROCESO).
   bool get tieneAnulados => anulados.isNotEmpty;
 
   bool get realizada =>
-      !tieneAnulados && (estado == 'FINALIZADA' || (plantasCompletas && fotosFaltantes == 0));
+      !tieneAnulados &&
+      (estado == 'FINALIZADA' || (plantasCompletas && fotosFaltantes == 0 && participo));
 
   bool get vencida {
     if (realizada) return false;
@@ -313,6 +348,25 @@ class Tarea {
     );
   }
 
+  /// Copia con los datos del grupo (GET /movil/tareas/grupo de backend-produccion).
+  Tarea conGrupo({
+    required List<String> companeros,
+    required Map<int, String> plantasDeCompaneros,
+    required Set<int> companerosRegistradas,
+  }) =>
+      _copiar(
+        companeros: companeros,
+        plantasDeCompaneros: plantasDeCompaneros,
+        companerosRegistradas: companerosRegistradas,
+      );
+
+  /// Un compañero registró esta planta mientras yo tenía la tarea abierta.
+  Tarea conPlantaDeCompanero(int plantaId, String nombre) => _copiar(
+        companeros: companeros.isEmpty ? [nombre] : companeros,
+        plantasDeCompaneros: {...plantasDeCompaneros, plantaId: nombre},
+        companerosRegistradas: {...companerosRegistradas, plantaId},
+      );
+
   /// Copia con fotos tomadas en el celular (+1 al tomar, -1 al quitar o al subir).
   Tarea conFotosLocales(int cantidad) => _copiar(fotosLocales: cantidad < 0 ? 0 : cantidad);
 
@@ -326,6 +380,9 @@ class Tarea {
     bool? fueraDePlazo,
     int? pendientesSync,
     String? ultimoRegistroUuid,
+    List<String>? companeros,
+    Map<int, String>? plantasDeCompaneros,
+    Set<int>? companerosRegistradas,
   }) {
     return Tarea(
       id: id,
@@ -357,6 +414,9 @@ class Tarea {
       fotosLocales: fotosLocales ?? this.fotosLocales,
       ultimoRegistroUuid: ultimoRegistroUuid ?? this.ultimoRegistroUuid,
       ultimosPorPlanta: ultimosPorPlanta,
+      companeros: companeros ?? this.companeros,
+      plantasDeCompaneros: plantasDeCompaneros ?? this.plantasDeCompaneros,
+      companerosRegistradas: companerosRegistradas ?? this.companerosRegistradas,
     );
   }
 

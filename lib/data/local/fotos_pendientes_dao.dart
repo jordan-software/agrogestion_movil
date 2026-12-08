@@ -121,6 +121,23 @@ class FotosPendientesDao extends DatabaseAccessor<AppDatabase> with _$FotosPendi
     );
   }
 
+  /// Su registro fue rechazado (p. ej. la planta ya la registró un compañero): no se reintentan solas.
+  Future<void> marcarErrorDeRegistro(String registroUuid, String mensaje) {
+    return (update(fotosPendientes)
+          ..where((t) => t.registroUuid.equals(registroUuid))
+          ..where((t) => t.estado.equals('PENDIENTE')))
+        .write(FotosPendientesCompanion(estado: const Value('ERROR'), ultimoError: Value(mensaje)));
+  }
+
+  /// Se descartó el registro: sus fotos también se borran del celular.
+  Future<void> eliminarDeRegistro(String registroUuid) async {
+    final fotos =
+        await (select(fotosPendientes)..where((t) => t.registroUuid.equals(registroUuid))).get();
+    for (final f in fotos) {
+      await eliminar(f.uuid);
+    }
+  }
+
   /// «Reintentar»: las rechazadas vuelven a la cola sin espera (los borradores no se tocan).
   Future<void> reintentarTodas() {
     return (update(fotosPendientes)..where((t) => t.estado.isIn(['ERROR', 'PENDIENTE']))).write(

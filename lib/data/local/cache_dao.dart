@@ -19,6 +19,9 @@ class CacheDao extends DatabaseAccessor<AppDatabase> with _$CacheDaoMixin {
   CacheDao(super.db);
 
   static const claveTareas = 'tareas_asignadas';
+
+  /// Tareas en grupo: compañeros y plantas que ya registraron (backend-produccion).
+  static const claveGrupos = 'grupos_tareas';
   static String clavePlantas(int tareaId) => 'plantas_tarea_$tareaId';
 
   /// Guarda (o reemplaza) el JSON recibido del servidor.

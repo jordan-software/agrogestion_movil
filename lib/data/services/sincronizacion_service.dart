@@ -134,6 +134,13 @@ class SincronizacionService {
           await _registrosDao.sumarIntento(p.uuid, e.mensaje);
           return (subidos, true);
         }
+        if (e.codigo == 'PLANTA_DE_COMPANERO') {
+          // Tarea en grupo: un compañero registró esa planta primero. Se avisa al
+          // estudiante (no se borra solo) y sus fotos dejan de intentar subirse.
+          await _registrosDao.marcarError(p.uuid, e.mensaje);
+          await _fotosDao.marcarErrorDeRegistro(p.uuid, e.mensaje);
+          continue;
+        }
         if (e.statusCode == 409) {
           // El servidor ya tiene ese registro: no hace falta subirlo.
           await _registrosDao.eliminar(p.uuid);

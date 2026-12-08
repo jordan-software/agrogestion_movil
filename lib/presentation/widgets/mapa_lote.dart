@@ -8,7 +8,8 @@ import 'etapa_chip.dart';
 
 /// Mapa del lote en la tarea: cuadrícula con las plantas que marcó el docente
 /// resaltadas (color de la etapa), las ya registradas con ✓, las anuladas con
-/// borde rojo, el resto en gris y las inactivas con ×. Tocar una planta marcada la elige.
+/// borde rojo, las de un compañero (tarea en grupo) con su ícono, el resto en gris y las
+/// inactivas con ×. Tocar una planta marcada la elige.
 class MapaLote extends StatefulWidget {
   const MapaLote({
     super.key,
@@ -77,7 +78,7 @@ class _MapaLoteState extends State<MapaLote> {
   }
 }
 
-enum _Estado { pendiente, registrada, anulada, noMarcada, inactiva }
+enum _Estado { pendiente, registrada, companero, anulada, noMarcada, inactiva }
 
 class _Cuadricula extends StatelessWidget {
   const _Cuadricula({
@@ -108,6 +109,7 @@ class _Cuadricula extends StatelessWidget {
     if (!marcadas.contains(p.id)) return p.inactiva ? _Estado.inactiva : _Estado.noMarcada;
     if (tarea.plantaAnulada(p.id)) return _Estado.anulada;
     if (tarea.plantasRegistradas.contains(p.id)) return _Estado.registrada;
+    if (tarea.deCompanero(p.id) != null) return _Estado.companero;
     return _Estado.pendiente;
   }
 
@@ -156,6 +158,14 @@ class _Cuadricula extends StatelessWidget {
               ),
             ],
           ),
+          if (tarea.esGrupal) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Tarea en grupo con ${tarea.companeros.join(', ')} · '
+              '${tarea.registradas} de ${tarea.totalPlantas} plantas (tú: ${tarea.registradasPropias})',
+              style: const TextStyle(fontSize: 12, color: AppColors.textoSecundario),
+            ),
+          ],
           if (onElegir != null) ...[
             const SizedBox(height: 4),
             Text(
@@ -226,7 +236,12 @@ class _Cuadricula extends StatelessWidget {
             children: [
               if (onElegir != null) _Leyenda(muestra: _muestraElegida(12), texto: 'Elegida'),
               _Leyenda(muestra: _muestra(_Estado.pendiente, 12), texto: 'Por registrar'),
-              _Leyenda(muestra: _muestra(_Estado.registrada, 12), texto: 'Registrada'),
+              _Leyenda(
+                muestra: _muestra(_Estado.registrada, 12),
+                texto: tarea.esGrupal ? 'Registrada por ti' : 'Registrada',
+              ),
+              if (tarea.esGrupal)
+                _Leyenda(muestra: _muestra(_Estado.companero, 12), texto: 'De un compañero'),
               if (tarea.anulados.isNotEmpty)
                 _Leyenda(muestra: _muestra(_Estado.anulada, 12), texto: 'Anulada (repetir)'),
               _Leyenda(muestra: _muestra(_Estado.noMarcada, 12), texto: 'Otra planta'),
@@ -241,6 +256,7 @@ class _Cuadricula extends StatelessWidget {
   Widget _celda(PlantaMapa? p, double lado) {
     if (p == null) return SizedBox(width: lado, height: lado); // hueco
     final estado = _estado(p);
+    final companero = estado == _Estado.companero ? tarea.deCompanero(p.id) : null;
     final elegible = onElegir != null &&
         (elegibles != null
             ? elegibles!.contains(p.id)
@@ -253,7 +269,10 @@ class _Cuadricula extends StatelessWidget {
         (elegibles != null ? elegibles!.contains(p.id) : estado == _Estado.pendiente);
 
     return Tooltip(
-      message: p.codigo,
+      message: companero == null ? p.codigo : '${p.codigo} · la registró $companero',
+      // La planta de un compañero no se elige: al tocarla dice quién la registró
+      triggerMode: companero != null ? TooltipTriggerMode.tap : TooltipTriggerMode.longPress,
+      showDuration: const Duration(seconds: 2),
       child: GestureDetector(
         onTap: elegible ? () => onElegir!(p.id) : null,
         child: AnimatedScale(
@@ -325,6 +344,13 @@ class _Cuadricula extends StatelessWidget {
           relleno: _acento.withValues(alpha: 0.18),
           borde: _acento,
           hijo: Icon(Icons.check, size: icono, color: _acento),
+        );
+      case _Estado.companero:
+        return _cuadro(
+          lado,
+          relleno: AppColors.textoSecundario.withValues(alpha: 0.14),
+          borde: AppColors.textoSecundario,
+          hijo: Icon(Icons.person, size: icono, color: AppColors.textoSecundario),
         );
       case _Estado.anulada:
         return _cuadro(

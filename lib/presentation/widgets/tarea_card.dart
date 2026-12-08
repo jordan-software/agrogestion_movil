@@ -108,6 +108,10 @@ class TareaCard extends StatelessWidget {
             _Dato(icono: Icons.grid_view_rounded, texto: tarea.loteNombre),
             const SizedBox(height: 6),
             _Dato(icono: Icons.park_outlined, texto: _plantasTexto()),
+            if (tarea.esGrupal) ...[
+              const SizedBox(height: 6),
+              _Dato(icono: Icons.group_outlined, texto: 'En grupo con ${tarea.companeros.join(', ')}'),
+            ],
             const SizedBox(height: 6),
             _Dato(
               icono: Icons.event_outlined,
@@ -121,6 +125,23 @@ class TareaCard extends StatelessWidget {
             if (tarea.requiereSeleccionPlanta && tarea.totalPlantas > 1) ...[
               const SizedBox(height: 12),
               _Progreso(registradas: tarea.registradas, total: tarea.totalPlantas),
+              if (tarea.esGrupal) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Registradas por ti: ${tarea.registradasPropias} · '
+                  'por tus compañeros: ${tarea.registradas - tarea.registradasPropias}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.textoSecundario),
+                ),
+              ],
+            ],
+            if (tarea.grupoSinMi) ...[
+              const SizedBox(height: 8),
+              const _Dato(
+                icono: Icons.info_outline,
+                texto: 'Tus compañeros ya registraron todas las plantas. '
+                    'Como no registraste ninguna, tu tarea queda sin terminar.',
+                color: AppColors.tertiary,
+              ),
             ],
             if (esVencida && !tarea.tieneAnulados) ...[
               const SizedBox(height: 8),
@@ -168,6 +189,18 @@ class TareaCard extends StatelessWidget {
           size: 20,
         ),
         label: Text(tarea.registradaLocalmente ? 'Realizada · sin enviar' : 'Realizada'),
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    }
+
+    // Tarea en grupo que el grupo terminó sin mí: ya no queda planta por registrar
+    if (tarea.grupoSinMi && !tarea.tieneAnulados) {
+      return OutlinedButton.icon(
+        onPressed: null,
+        icon: const Icon(Icons.group_outlined, size: 20),
+        label: const Text('Completada por tu grupo'),
         style: OutlinedButton.styleFrom(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),

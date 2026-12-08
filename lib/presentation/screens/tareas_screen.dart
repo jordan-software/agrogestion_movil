@@ -297,35 +297,9 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
     }
   }
 
-  int _peso(Prioridad p) {
-    switch (p) {
-      case Prioridad.alta:
-        return 0;
-      case Prioridad.media:
-        return 1;
-      case Prioridad.baja:
-        return 2;
-    }
-  }
-
-  /// Por día (fecha límite más cercana primero; las vencidas quedan arriba)
-  /// y dentro de cada día: Alta → Media → Baja (guía del ERP).
-  List<Tarea> _ordenar(List<Tarea> tareas) {
-    final lista = [...tareas];
-    lista.sort((a, b) {
-      final diaA = DateTime(a.fechaFin.year, a.fechaFin.month, a.fechaFin.day);
-      final diaB = DateTime(b.fechaFin.year, b.fechaFin.month, b.fechaFin.day);
-      final porDia = diaA.compareTo(diaB);
-      if (porDia != 0) return porDia;
-
-      final porPrioridad = _peso(a.prioridad).compareTo(_peso(b.prioridad));
-      if (porPrioridad != 0) return porPrioridad;
-
-      if (a.enProgreso != b.enProgreso) return a.enProgreso ? -1 : 1;
-      return a.id.compareTo(b.id);
-    });
-    return lista;
-  }
+  /// Las más nuevas primero: las que el docente acaba de crear quedan arriba y las
+  /// vencidas más antiguas al final (el ERP numera las tareas en orden de creación).
+  List<Tarea> _ordenar(List<Tarea> tareas) => [...tareas]..sort((a, b) => b.id.compareTo(a.id));
 
   // ----------------------------------------------------------- interfaz
 
@@ -380,22 +354,17 @@ class _TareasScreenState extends State<TareasScreen> with WidgetsBindingObserver
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
-        Row(
-          children: [
-            const Text(
-              'Mis tareas',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        Row(children: [
+            const Text('Mis tareas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(width: 8),
-            Text(
-              '· ${porHacer.length} por realizar',
+            Text('· ${porHacer.length} por realizar',
               style: const TextStyle(fontSize: 14, color: AppColors.textoSecundario),
             ),
           ],
         ),
         const SizedBox(height: 10),
-        _BarraFiltros(
-          seleccionado: _filtro,
+        _BarraFiltros(seleccionado: _filtro,
           conteo: conteo,
           onCambiar: (f) => setState(() => _filtro = f),
         ),

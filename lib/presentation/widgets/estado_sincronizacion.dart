@@ -55,6 +55,45 @@ class EstadoSincronizacion extends StatelessWidget {
                     cargando: true,
                   );
                 }
+                // Tarea en grupo: la planta ya la registró un compañero → reintentar no sirve,
+                // se ofrece descartar ese registro (y sus fotos).
+                final deCompanero =
+                    errores.where((f) => (f.ultimoError ?? '').contains('ya la registró')).toList();
+                if (deCompanero.isNotEmpty) {
+                  final fila = deCompanero.first;
+                  return _Aviso(
+                    icono: Icons.group_outlined,
+                    color: AppColors.error,
+                    texto: 'No se envió tu registro: ${fila.ultimoError ?? ''}',
+                    accion: 'Descartar',
+                    onAccion: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('¿Descartar este registro?'),
+                          content: const Text(
+                            'Tu compañero ya registró esa planta. Se borrará tu registro '
+                            'de ella y las fotos que tomaste para él.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Cancelar'),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+                              child: const Text('Descartar'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok != true) return;
+                      await fotosDao.eliminarDeRegistro(fila.uuid);
+                      await dao.eliminar(fila.uuid);
+                    },
+                  );
+                }
                 if (errores.isNotEmpty) {
                   return _Aviso(
                     icono: Icons.error_outline,

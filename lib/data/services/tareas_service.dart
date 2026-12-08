@@ -8,14 +8,19 @@ import '../local/cache_dao.dart';
 import '../local/registros_pendientes_dao.dart';
 import '../models/tarea.dart';
 import 'lotes_service.dart';
+import 'sincronizacion_service.dart';
 
 /// Tareas asignadas: se leen del ERP agronómico (GET /agronomia/mis-tareas).
+/// Las tareas en grupo se completan con lo que registraron los compañeros
+/// (GET /movil/tareas/grupo de backend-produccion).
 class TareasService {
-  TareasService({ApiClient? erp, AppDatabase? db})
+  TareasService({ApiClient? erp, ApiClient? produccion, AppDatabase? db})
       : _erp = erp ?? ApiClient(baseUrl: ApiConfig.erpUrl),
+        _produccion = produccion ?? ApiClient(baseUrl: ApiConfig.produccionUrl),
         _db = db ?? AppDatabase.instancia;
 
   final ApiClient _erp;
+  final ApiClient _produccion;
   final AppDatabase _db;
 
   CacheDao get _cache => _db.cacheDao;
@@ -29,10 +34,11 @@ class TareasService {
     final (datos, desde) = await _obtener(ApiConfig.misTareas, CacheDao.claveTareas);
     datosDesde = desde;
 
-    final tareas = datos
+    var tareas = datos
         .map((e) => Tarea.fromJson(e as Map<String, dynamic>))
         .where((t) => t.appRegistro == 'PRODUCCION' && t.estado != 'CANCELADA')
         .toList();
+    tareas = await _conGrupos(tareas, enLinea: desde == null);
 
     // Con señal: se guardan los mapas de los lotes para verlos también sin conexión
     if (desde == null) {
@@ -41,7 +47,9 @@ class TareasService {
       ));
     }
 
-    return _sumarPendientes(tareas);
+    final conPendientes = await _sumarPendientes(tareas);
+    if (desde == null) await _finalizarPorGrupo(conPendientes);
+    return conPendientes;
   }
 
   // ------------------------------------------------------------ internos
@@ -67,6 +75,65 @@ class TareasService {
       );
     }
     return (cache.datos as List<dynamic>, cache.actualizadoEn);
+  }
+
+  /// Tareas en grupo: compañeros y plantas que ya registraron (con señal se descarga;
+  /// sin señal se usa lo último guardado). Si falla, las tareas quedan como vienen del ERP.
+  Future<List<Tarea>> _conGrupos(List<Tarea> tareas, {required bool enLinea}) async {
+    if (!tareas.any((t) => t.requiereSeleccionPlanta)) return tareas;
+
+    List<dynamic>? datos;
+    if (enLinea) {
+      try {
+        datos = await _produccion.get(ApiConfig.gruposTareas) as List<dynamic>;
+        await _cache.guardar(CacheDao.claveGrupos, datos);
+      } on ApiException {
+        datos = null; // backend-produccion no responde: se usa la copia
+      }
+    }
+    datos ??= (await _cache.leer(CacheDao.claveGrupos))?.datos as List<dynamic>?;
+    if (datos == null) return tareas;
+
+    final porTarea = <int, Map<dynamic, dynamic>>{
+      for (final g in datos.whereType<Map>()) (g['tareaId'] as num).toInt(): g,
+    };
+    return tareas.map((t) {
+      final g = porTarea[t.id];
+      if (g == null) return t;
+      final plantas = (g['plantas'] as List<dynamic>? ?? const []).whereType<Map>();
+      return t.conGrupo(
+        companeros: [
+          for (final c in (g['companeros'] as List<dynamic>? ?? const []).whereType<Map>())
+            '${c['nombre']}',
+        ],
+        plantasDeCompaneros: {
+          for (final p in plantas) (p['plantaId'] as num).toInt(): '${p['estudiante']}',
+        },
+        companerosRegistradas: {
+          for (final p in plantas)
+            if (p['estado'] != 'ANULADO') (p['plantaId'] as num).toInt(),
+        },
+      );
+    }).toList();
+  }
+
+  /// En grupo, cuando un compañero registra la última planta, mi tarea (si registré
+  /// alguna) también se puede finalizar: se encola y la sincronización la finaliza.
+  Future<void> _finalizarPorGrupo(List<Tarea> tareas) async {
+    final listas = tareas.where((t) =>
+        t.esGrupal &&
+        t.requiereSeleccionPlanta &&
+        t.estado != 'FINALIZADA' &&
+        !t.tieneAnulados &&
+        t.plantasCompletas &&
+        t.participo &&
+        t.fotosFaltantes == 0 &&
+        t.pendientesSync == 0);
+    if (listas.isEmpty) return;
+    for (final t in listas) {
+      await _db.fotosPendientesDao.marcarPorFinalizar(t.id, DateTime.now());
+    }
+    unawaited(SincronizacionService.instancia.sincronizar());
   }
 
   /// Aplica a cada tarea los registros y las fotos que siguen en el celular sin subir.

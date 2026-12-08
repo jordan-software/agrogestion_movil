@@ -33,6 +33,7 @@ class ApiConfig {
   static const String registros = '/movil/registros';
   static const String historial = '/movil/registros/historial';
   static String finalizarTarea(int tareaId) => '/movil/tareas/$tareaId/finalizar';
+  static const String gruposTareas = '/movil/tareas/grupo'; // tareas en grupo: compañeros y sus plantas
 
   /// Tiempo máximo de espera de cada petición.
   static const Duration timeout = Duration(seconds: 15);

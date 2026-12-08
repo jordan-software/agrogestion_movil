@@ -112,7 +112,9 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
   bool _guardando = false;
   String? _error;
 
-  Tarea get _tarea => widget.tarea;
+  /// La tarea del formulario (se actualiza si un compañero registra una planta mientras está abierto).
+  late Tarea _tareaActual = widget.tarea;
+  Tarea get _tarea => _tareaActual;
   /// Registro que se está editando (cambia si se toca otra planta en el mapa).
   late RegistroHistorial? _edicionActual = widget.edicion;
   RegistroHistorial? get _edicion => _edicionActual;
@@ -155,8 +157,8 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
     });
 
     if (_tarea.plantas.length == 1) {
-      // Una sola planta: queda elegida
-      _plantaId = _tarea.plantas.first.id;
+      // Una sola planta: queda elegida (salvo que ya la haya registrado un compañero)
+      if (_tarea.deCompanero(_tarea.plantas.first.id) == null) _plantaId = _tarea.plantas.first.id;
     } else {
       // Si solo hay UNA planta anulada por corregir, se elige sola
       final anuladas = _tarea.anulados.where((a) => a.plantaId != null).toList();
@@ -494,13 +496,20 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
     });
 
     final valido = _formKey.currentState!.validate();
-    if (!valido || _errorPlanta) return;
+    if (!valido || _errorPlanta) {
+      // Cuadro con lo que falta (además de marcar cada campo en rojo)
+      final vacios = _faltantes();
+      if (vacios.isNotEmpty && mounted) await _avisarFaltantes(vacios);
+      return;
+    }
 
     // v13: con este registro la tarea queda completa → debe tener sus fotos de evidencia
     final faltan = _tarea.fotosMinimas - _fotosTotales;
     if (_completaLaTarea && faltan > 0) {
-      setState(() => _error = 'Toma ${faltan == 1 ? 'la foto' : '$faltan fotos'} de evidencia para '
-          'completar la tarea (Fotos: $_fotosTotales de ${_tarea.fotosMinimas}).');
+      final texto = 'Toma ${faltan == 1 ? 'la foto' : '$faltan fotos'} de evidencia para '
+          'completar la tarea (Fotos: $_fotosTotales de ${_tarea.fotosMinimas}).';
+      setState(() => _error = texto);
+      await _avisarFaltantes([texto]);
       return;
     }
 
@@ -553,10 +562,87 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
       }
       if (mounted) Navigator.of(context).pop(resultado.conFotosNuevas(nuevas));
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.mensaje);
+      if (!mounted) return;
+      if (e.codigo == 'PLANTA_DE_COMPANERO' && registro.plantaId != null) {
+        // Tarea en grupo: un compañero registró esa planta hace un momento.
+        // Se marca en el mapa y hay que elegir otra (los datos escritos se conservan).
+        setState(() {
+          _tareaActual = _tarea.conPlantaDeCompanero(
+            registro.plantaId!,
+            e.datos?['estudiante']?.toString() ?? 'un compañero',
+          );
+          _plantaId = null;
+          _error = e.mensaje;
+        });
+      } else {
+        setState(() => _error = e.mensaje);
+      }
     } finally {
       if (mounted) setState(() => _guardando = false);
     }
+  }
+
+  /// Datos obligatorios que faltan o están mal, en palabras para el estudiante.
+  List<String> _faltantes() {
+    final lista = <String>[
+      if (_errorPlanta)
+        _hayMapa != false
+            ? 'Elige en el mapa la planta que trabajaste.'
+            : 'Selecciona la planta que trabajaste.',
+    ];
+    for (final campo in _tarea.formulario) {
+      final nombre = '«${campo.etiqueta}»';
+      if (campo.tipo == TipoCampo.entero || campo.tipo == TipoCampo.decimal) {
+        final error = _validarNumero(campo, _controles[campo.campo]!.text);
+        if (error == 'Campo obligatorio') {
+          lista.add('Ingresa un valor en $nombre.');
+        } else if (error != null) {
+          lista.add('$nombre: ${error.toLowerCase()}.');
+        }
+      } else if (campo.tipo == TipoCampo.texto) {
+        if (_controles[campo.campo]!.text.trim().isEmpty) lista.add('Escribe $nombre.');
+      } else if (campo.tipo == TipoCampo.opciones) {
+        if (_opciones[campo.campo] == null) lista.add('Elige una opción en $nombre.');
+      } else if (campo.tipo == TipoCampo.fecha) {
+        if (_fechas[campo.campo] == null) lista.add('Elige la fecha de $nombre.');
+      }
+    }
+    return lista;
+  }
+
+  /// Cuadro de alerta con la lista de lo que falta.
+  Future<void> _avisarFaltantes(List<String> faltan) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_rounded, color: AppColors.tertiary, size: 32),
+        title: Text(faltan.length == 1 ? 'Falta un dato' : 'Faltan ${faltan.length} datos'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final f in faltan)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('•  '),
+                    Expanded(child: Text(f)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text('Entendido'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// «¿Guardar registro?» / «¿Actualizar registro?» con un resumen de lo que se envía.
@@ -836,7 +922,10 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
     final avance = Padding(
       padding: const EdgeInsets.only(left: 12, top: 6),
       child: Text(
-        '${_tarea.registradas} de ${_tarea.totalPlantas} plantas registradas · ${_tarea.loteNombre}',
+        _tarea.esGrupal
+            ? '${_tarea.registradas} de ${_tarea.totalPlantas} plantas registradas por el grupo '
+                '(tú: ${_tarea.registradasPropias}) · ${_tarea.loteNombre}'
+            : '${_tarea.registradas} de ${_tarea.totalPlantas} plantas registradas · ${_tarea.loteNombre}',
         style: const TextStyle(fontSize: 12, color: AppColors.textoSecundario),
       ),
     );
@@ -913,12 +1002,17 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
             dropdownMenuEntries: _tarea.plantas.map((p) {
               final registrada = _tarea.plantasRegistradas.contains(p.id);
               final anulada = _tarea.plantaAnulada(p.id);
+              final companero = _tarea.deCompanero(p.id);
               return DropdownMenuEntry<int>(
                 value: p.id,
                 label: anulada
                     ? '${p.codigo} · corregir'
-                    : (registrada ? '${p.codigo} · ya registrada' : p.codigo),
-                enabled: anulada || !registrada,
+                    : registrada
+                        ? '${p.codigo} · ya registrada'
+                        : companero != null
+                            ? '${p.codigo} · la registró $companero'
+                            : p.codigo,
+                enabled: anulada || (!registrada && companero == null),
               );
             }).toList(),
           ),
@@ -1090,7 +1184,10 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
 
       case TipoCampo.opciones:
         return FormField<String>(
-          validator: (v) => v == null ? 'Selecciona una opción' : null,
+          // Al editar arranca con lo guardado (y se reinicia si se cambia de planta en el mapa)
+          key: ValueKey('${campo.campo}-${_edicion?.uuid ?? ''}'),
+          initialValue: _opciones[campo.campo],
+          validator: (_) => _opciones[campo.campo] == null ? 'Selecciona una opción' : null,
           builder: (estado) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1107,7 +1204,7 @@ class _RegistroFormSheetState extends State<RegistroFormSheet> {
                 spacing: 8,
                 runSpacing: 8,
                 children: campo.opciones.map((op) {
-                  final seleccionada = estado.value == op.valor;
+                  final seleccionada = _opciones[campo.campo] == op.valor;
                   return ChoiceChip(
                     label: Text(op.etiqueta),
                     selected: seleccionada,

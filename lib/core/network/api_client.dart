@@ -9,10 +9,16 @@ import '../storage/session_storage.dart';
 
 /// Error controlado que se puede mostrar al usuario.
 class ApiException implements Exception {
-  const ApiException(this.mensaje, {this.statusCode, this.sinConexion = false});
+  const ApiException(this.mensaje, {this.statusCode, this.sinConexion = false, this.codigo, this.datos});
 
   final String mensaje;
   final int? statusCode;
+
+  /// Código de error que manda el servidor (p. ej. PLANTA_DE_COMPANERO).
+  final String? codigo;
+
+  /// Cuerpo del error tal como llegó (para leer datos extra, como el estudiante).
+  final Map<String, dynamic>? datos;
 
   /// true = no se llegó al servidor (sin internet, timeout, servidor apagado).
   final bool sinConexion;
@@ -186,7 +192,12 @@ class ApiClient {
       }
     }
     if (resp.statusCode >= 200 && resp.statusCode < 300) return cuerpo;
-    throw ApiException(_mensajeError(cuerpo, resp.statusCode), statusCode: resp.statusCode);
+    throw ApiException(
+      _mensajeError(cuerpo, resp.statusCode),
+      statusCode: resp.statusCode,
+      codigo: cuerpo is Map ? cuerpo['codigo']?.toString() : null,
+      datos: cuerpo is Map ? Map<String, dynamic>.from(cuerpo) : null,
+    );
   }
 
   String _mensajeError(dynamic cuerpo, int status) {
